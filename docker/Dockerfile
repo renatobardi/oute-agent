@@ -133,10 +133,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN --mount=type=cache,target=/root/.cache \
     pipx install --global oci-cli 2>/dev/null || PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install oci-cli
 # ai-memory (Akita) — binário da release, versão fixa (igual à imagem do servidor no compose)
-ARG AI_MEMORY_VERSION=2.5.2
-RUN ARCH=$([ "$TARGETARCH" = "arm64" ] && echo aarch64 || echo x86_64) \
-    && curl -fsSL "https://github.com/akitaonrails/ai-memory/releases/download/v${AI_MEMORY_VERSION}/ai-memory-linux-${ARCH}.tar.gz" \
-      | tar -xz -C /usr/local/bin && chmod +x /usr/local/bin/ai-memory
+# sha256 = `digest` do asset na release (o mesmo valor da tabela "Checksums" das notas da release) (#922)
+ARG AI_MEMORY_VERSION=3.7.5
+ARG AI_MEMORY_SHA256_ARM64=5e934d18dcabdb996cca7b9f98315fff97656522d7ee297b00af0a0287294b97
+ARG AI_MEMORY_SHA256_AMD64=e9579b045c90376efa853b06ee4619894d428e2bde7f09e83af898651356d77a
+RUN case "$TARGETARCH" in \
+      arm64) arch=aarch64; sum="$AI_MEMORY_SHA256_ARM64" ;; \
+      amd64) arch=x86_64; sum="$AI_MEMORY_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do ai-memory: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --proto '=https' -o /tmp/ai-memory.tar.gz \
+         "https://github.com/akitaonrails/ai-memory/releases/download/v${AI_MEMORY_VERSION}/ai-memory-linux-${arch}.tar.gz" \
+    && echo "$sum  /tmp/ai-memory.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/ai-memory.tar.gz -C /usr/local/bin ./ai-memory && chmod +x /usr/local/bin/ai-memory \
+    && rm -f /tmp/ai-memory.tar.gz && ai-memory --version
 
 # agent-studio (ADR-08, #185): ingestão OTLP -> DuckDB; serviço próprio no compose, só no oute-server.
 # venv isolado, dependências fixadas por hash (requirements.txt gerado do requirements.in pelo uv), só wheels
