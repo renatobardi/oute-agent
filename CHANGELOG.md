@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.17] - 2026-12-13
+
+### Added
+- **`oute-doctor` avisa "Claude sem login"** (#931). Roda `claude auth status` (só leitura) e, com `loggedIn: false`, dá aviso (rc 1) dizendo para rodar `claude auth login`: sem login a TUI do Claude fecha sem mensagem. Sem resposta no prazo ou saída sem `loggedIn`: `indeterminado`. Nada da conta entra no relatório. **Precisa de release** (o `oute-doctor` vai na imagem).
+
+### Changed
+- **Base da imagem: Ubuntu 24.04 → 26.04 LTS** (#922). A 26.04.1 saiu em ago/2026 e é a LTS corrente (suporte padrão de 5 anos). Muda o Python do sistema (venv do agent-studio e `python3-tomlkit` do entrypoint), o OpenSSH e as libs do Firefox ESR. README, `CONTEXT.md` e ADR-01 atualizados. **Precisa de release** (Dockerfile).
+
 ## [0.8.16] - 2026-12-13
 
 ### Added
