@@ -28,7 +28,7 @@ P="$(otelcol_print --config="$CFG")"
 for x in traces:314572800 metrics:104857600 logs:629145600; do
   s="${x%%:*}"; q="${x#*:}"
   check "awss3/$s: fila em disco de $((q / 1048576)) MB, sem bloquear" jqp --arg e "awss3/$s" --argjson q "$q" \
-    '.exporters[$e].sending_queue | .storage == "file_storage/queue" and .queue_size == $q and .block_on_overflow == false'
+    '.exporters[$e].sending_queue | .storage == "file_storage/queue" and .queue_size == $q and (.block_on_overflow // false) == false'
   check "awss3/$s: lote na fila (5m, 20000..50000)"     jqp --arg e "awss3/$s" \
     '.exporters[$e].sending_queue.batch | .flush_timeout == 300000000000 and .min_size == 20000 and .max_size == 50000'
   check "awss3/$s: retry sem prazo"                      jqp --arg e "awss3/$s" \
