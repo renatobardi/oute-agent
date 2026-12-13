@@ -2015,11 +2015,11 @@ case "${1:-}" in
     docker image prune -f >/dev/null 2>&1 || true
     ;;
   # --profile: down/logs/status enxergam também o agent-studio e o llm-proxy, quando existem (no Mac não há nada dele)
-  down)    legacy_cleanup; "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" down "${@:2}"; umount_shared ;;
+  down)    legacy_cleanup; "${COMPOSE[@]}" --profile "$LLM_PROXY_PI_PROFILE" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" down "${@:2}"; umount_shared ;;
   restart) "$0" down; "$0" up ;;
-  logs)    "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" logs --tail=100 "${@:2}" ;;
-  follow)  "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" logs -f "${@:2}" ;;
-  status)  "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" ps; queue_status_line ;;
+  logs)    "${COMPOSE[@]}" --profile "$LLM_PROXY_PI_PROFILE" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" logs --tail=100 "${@:2}" ;;
+  follow)  "${COMPOSE[@]}" --profile "$LLM_PROXY_PI_PROFILE" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" logs -f "${@:2}" ;;
+  status)  "${COMPOSE[@]}" --profile "$LLM_PROXY_PI_PROFILE" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" ps; queue_status_line ;;
   attach)  exec ssh -p "$SSH_PORT" -t "oute@$SSH_HOST" 'herdr attach 2>/dev/null || herdr' ;;
   ssh)     # com comando: -t quando há terminal (CLIs em modo headless podem ler stdin se não for TTY e ficar esperando EOF)
            # o ssh junta os argumentos com espaço, como linha de shell: a linha vai inteira, citada, ao bash -lc
