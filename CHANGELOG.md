@@ -4,6 +4,28 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.15] - 2026-12-13
+
+### Added
+- **`scripts/pins-check`** (#923): lista cada versão fixa do repo ao lado da estável no npm, PyPI e GitHub; sai 1 com pin atrasado e 2 com fonte que falhou ou pin ausente. Roda no bash 3.2 do Mac. Item novo do passo 6 da `oute-aidlc-ship-release`. Teste `tests/pins-check.test.sh`, sem rede.
+
+### Changed
+- **Pins de baixo risco na stable corrente** (#918). Claude Code 2.1.310 → 2.1.332 (dist-tag `stable` do npm; sha256 do binário por arch conferido contra o pacote npm da plataforma), Codex 0.164.0 → 0.177.4 (sha256 do `install.sh` da release `rust-v0.177.4`), Bitwarden CLI 2026.9.1 → 2026.11.2, otelcol-contrib 0.161.0 → 0.167.0 (`OUTE_OTELCOL_VERSION`, `.env.example`, ADR-01, ADR-04 e checksums do `tests/lib/otelcol.sh`), FastAPI 0.141.1 → 0.168.0, uvicorn 0.54.0 → 0.56.0 e OpenTelemetry SDK/exporter 1.45.0 → 1.46.1 no agent-studio (`requirements.txt` regenerado com hashes).
+  - OTel SDK 1.46 tirou o `LoggingHandler` do SDK: o agent-studio passa a usar o do `opentelemetry-instrumentation-logging` 0.67b1 (nova dependência) e importa os logs do caminho estável `opentelemetry.sdk.logs`.
+  - otelcol 0.167 deixa de imprimir `block_on_overflow: false` no `print-config` (valor padrão omitido); os testes `otelcol-queue` e `otelcol-studio` tratam ausência como `false`. A config não muda.
+  - **Precisa de release** (Dockerfile e `requirements.txt` vão na imagem). O collector entra com `git pull` + `oute down/up`.
+- **ai-memory 2.5.2 → 3.7.5, servidor e cliente** (#922; decisão do Bardi em 2026-12-13). `ARG AI_MEMORY_VERSION` do Dockerfile e `OUTE_AI_MEMORY_VERSION` do compose juntos. O tarball do cliente agora é conferido com `sha256sum -c` contra o `digest` da release (antes vinha sem checksum). Mudanças de comportamento que valem aqui (ver `docs/upgrading-to-3.0.md` e as notas 3.x do ai-memory):
+  - o servidor aplica as migrações V77–V80 na primeira subida (reconstrói `sessions` e `users`; a primeira subida pode demorar mais);
+  - `memory_query` passa a buscar também nas observações das sessões por padrão (ranking diferente da 2.x);
+  - a sessão retomada depois de uma compactação recebe a âncora pós-compactação em vez de reivindicar um handoff aberto (3.4.0);
+  - os comandos de token da 1.x saem (`user add`, `user expire`, `user revive`, `user rotate-token`); o repo não os usa.
+  - Flags usadas pelo entrypoint e pelo compose (`install-mcp --session-aware`, `install-hooks --project-strategy repo-root`, `serve --transport http --bind --enable-web`, `backup --to`, `restore --from`, `handoffs --workspace/--expire-all`) conferidas no binário 3.7.5.
+  - **Precisa de release** (Dockerfile). Antes do deploy: `oute memory-backup` em cada host.
+- **Node 22 → 26 na imagem** (#922). O 26 é Active LTS desde 28/10/2026 (suporte até abr/2029); o 22 está em manutenção e sai de suporte em abr/2027. Usado pela reserva npm de Claude Code e Codex, pelo `@bitwarden/cli` e pelo `firebase-tools`; os `engines` dos quatro aceitam o 26. Node 26 removeu os módulos internos `_stream_*` e mudou a leitura antecipada de streams. **Precisa de release** (Dockerfile).
+
+### Security
+- **Build reprodutível: binários de terceiros com versão e sha256 fixos** (#923). herdr 0.9.5, rclone 1.76.1, gh 2.107.0 e uv 0.13.15 deixam o `curl | sh` (e o apt sem versão, no gh) e passam a baixar o artefato versionado da release no GitHub, conferido com `sha256sum -c` contra o `digest` publicado (`ARG <NOME>_VERSION` + `<NOME>_SHA256_ARM64/AMD64`). aws cli e gcloud baixam o arquivo versionado com sha256 fixo (os dois não publicam sha256). oci-cli fixo em 3.98.0 no pipx. **Precisa de release** (Dockerfile).
+
 ## [0.8.14] - 2026-12-13
 
 ### Changed
