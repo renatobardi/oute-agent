@@ -33,6 +33,7 @@ primeiro() {
     login) env -i HOME="$home" PATH="/usr/bin:/bin" bash -lc "$probe" </dev/null ;;
     login-interativo) env -i HOME="$home" PATH="/usr/bin:/bin" bash -lic "$probe" </dev/null 2>/dev/null ;;
     interativo) env -i HOME="$home" PATH="/usr/bin:/bin" bash -ic "$probe" </dev/null 2>/dev/null ;;
+    *) echo "modo desconhecido: $modo" >&2; return 1 ;;
   esac
   return 0
 }
