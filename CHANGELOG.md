@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.19] - 2026-12-13
+
+### Added
+- **`pins-check` semanal e pins adiados** (#923). `config/pins-adiados` lista o que fica atrasado de propósito (hoje DuckDB #920 e SurrealDB #921): sai `ADIADO`, com o motivo, sem mudar o código de saída. `PINS_GH_TOKEN` (opcional) vai no cabeçalho das consultas ao GitHub, pela entrada do curl. O workflow `pins` roda toda segunda e mantém uma issue `pins atrasados (pins-check)`, fechada quando tudo volta à estável. Não precisa de release (script, config e CI).
+
+### Changed
+- **Pi: catálogo do OpenRouter e memória** (#919). O entrypoint aponta o provider `openrouter` embutido do Pi para o `llm-proxy-pi` (antes: provider próprio `oute`, que é removido): cada modelo de `OUTE_PI_MODELS` passa a ter o contexto real do catálogo (Nemotron 3 Ultra free: 1M, antes 128k), além da saída máxima, do raciocínio e do custo; a lista vira o `enabledModels` (ciclo do Ctrl+P). O `pi` entra no `OUTE_AGENTS` padrão (`claude-code,codex,pi`): o ai-memory grava a extensão do Pi, que captura as sessões e dá as ferramentas de memória; o `install-mcp` não roda para o Pi. Quem tem `OUTE_AGENTS` no `.env` acrescenta `,pi`. **Precisa de release** (entrypoint na imagem).
+
 ## [0.8.18] - 2026-12-13
 
 ### Changed
