@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# pins-check — lista cada versão fixa do repo (docker/Dockerfile, docker/compose.yaml,
+# docker/agent-studio/requirements.in) ao lado da versão estável publicada, para a release (#923).
+# Só lê metadados públicos (npm, PyPI, releases do GitHub), sem token. Não confere sha256: os de claude/codex são
+# do scripts/agent-pins; os dos binários se conferem no build (sha256sum -c).
+# Uso: scripts/pins-check            saída 0 = tudo na estável; 1 = algum pin atrasado; 2 = erro (rede, pin ausente)
+# Fontes trocáveis por ambiente (os testes apontam para fixtures em file://):
+#   PINS_NPM (https://registry.npmjs.org), PINS_PYPI (https://pypi.org/pypi), PINS_GH (https://api.github.com/repos)
+#   e PINS_ROOT (a raiz do repo cujos arquivos são lidos)
+# Precisa de curl e jq. Roda também no bash 3.2 do macOS.
+set -euo pipefail
+ROOT="${PINS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+DOCKERFILE="$ROOT/docker/Dockerfile"
+COMPOSE="$ROOT/docker/compose.yaml"
+REQ="$ROOT/docker/agent-studio/requirements.in"
+NPM="${PINS_NPM:-https://registry.npmjs.org}"
+PYPI="${PINS_PYPI:-https://pypi.org/pypi}"
+GH="${PINS_GH:-https://api.github.com/repos}"
+
+die() {
+  echo "pins-check: $*" >&2
+  exit 2
+  return 2
+}
+command -v jq >/dev/null 2>&1 || die "precisa de jq"
+get() {
+  local url="$1"
+  curl -fsSL --proto '=https,file' "$url"
+  return $?
+}
+
+# versão atual: ARG do Dockerfile, default do compose (${VAR:-x}) ou pino exato do requirements.in
+arg() {
+  local name="$1"
+  sed -n "s/^ARG ${name}=//p" "$DOCKERFILE" | head -1
+  return 0
+}
+compose_default() {
+  local var="$1"
+  sed -n "s/.*\${${var}:-\([^}@]*\).*/\1/p" "$COMPOSE" | head -1 | sed 's/^.*://; s/^v//'
+  return 0
+}
+req() {
+  local pkg="$1"
+  sed -n "s/^${pkg}==//p" "$REQ" | head -1
+  return 0
+}
+
+# estável publicada
+npm_stable() { # pacote, dist-tag (stable quando existe, senão latest)
+  local pkg="$1" tag="$2"
+  get "$NPM/$pkg" | jq -r --arg t "$tag" '."dist-tags"[$t] // ."dist-tags".latest // empty'
+  return $?
+}
+pypi_stable() {
+  local pkg="$1"
+  get "$PYPI/$pkg/json" | jq -r '.info.version // empty'
+  return $?
+}
+gh_stable() { # dono/repo; tira o prefixo da tag (v, rust-v)
+  local repo="$1"
+  get "$GH/$repo/releases/latest" | jq -r '.tag_name // empty' | sed 's/^rust-v//; s/^v//'
+  return $?
+}
+gh_tag() { # dono/repo sem releases (aws-cli): a tag mais nova
+  local repo="$1"
+  get "$GH/$repo/tags" | jq -r '.[0].name // empty' | sed 's/^v//'
+  return $?
+}
+
+rc=0
+linha() { # nome, atual, estável
+  local nome="$1" atual="$2" estavel="$3"
+  if [[ -z "$atual" ]]; then
+    echo "pins-check: pin de $nome não encontrado no repo" >&2; rc=2
+  elif [[ -z "$estavel" ]]; then
+    printf '%-10s %-28s %-14s %s\n' "SEM-FONTE" "$nome" "$atual" "(consulta falhou)"; [[ "$rc" -eq 2 ]] || rc=2
+  elif [[ "$atual" == "$estavel" ]]; then
+    printf '%-10s %-28s %-14s %s\n' "ok" "$nome" "$atual" "$estavel"
+  else
+    printf '%-10s %-28s %-14s %s\n' "ATRASADO" "$nome" "$atual" "$estavel"; [[ "$rc" -eq 2 ]] || rc=1
+  fi
+  return 0
+}
+consulta() { # a falha de uma fonte vira SEM-FONTE, sem derrubar as outras
+  "$@" 2>/dev/null || true
+  return 0
+}
+
+printf '%-10s %-28s %-14s %s\n' "estado" "produto" "atual" "estável"
+linha "claude-code" "$(arg CLAUDE_CODE_VERSION)" "$(consulta npm_stable @anthropic-ai/claude-code stable)"
+linha "codex" "$(arg CODEX_VERSION)" "$(consulta npm_stable @openai/codex latest)"
+linha "bitwarden-cli" "$(arg BW_CLI_VERSION)" "$(consulta npm_stable @bitwarden/cli latest)"
+linha "herdr" "$(arg HERDR_VERSION)" "$(consulta gh_stable herdrdev/herdr)"
+linha "rclone" "$(arg RCLONE_VERSION)" "$(consulta gh_stable rclone/rclone)"
+linha "gh" "$(arg GH_VERSION)" "$(consulta gh_stable cli/cli)"
+linha "uv" "$(arg UV_VERSION)" "$(consulta gh_stable astral-sh/uv)"
+linha "aws-cli" "$(arg AWS_CLI_VERSION)" "$(consulta gh_tag aws/aws-cli)"
+linha "oci-cli" "$(arg OCI_CLI_VERSION)" "$(consulta pypi_stable oci-cli)"
+linha "ai-memory (imagem)" "$(arg AI_MEMORY_VERSION)" "$(consulta gh_stable akitaonrails/ai-memory)"
+linha "ai-memory (servidor)" "$(compose_default OUTE_AI_MEMORY_VERSION)" "$(consulta gh_stable akitaonrails/ai-memory)"
+linha "surrealdb" "$(compose_default OUTE_SURREALDB_IMAGE)" "$(consulta gh_stable surrealdb/surrealdb)"
+linha "otelcol-contrib" "$(compose_default OUTE_OTELCOL_VERSION)" \
+  "$(consulta gh_stable open-telemetry/opentelemetry-collector-releases)"
+for p in duckdb fastapi uvicorn opentelemetry-sdk jinja2; do
+  linha "$p" "$(req "$p")" "$(consulta pypi_stable "$p")"
+done
+echo "sem fonte automática: gcloud ($(arg GCLOUD_VERSION)), Firefox ESR ($(arg FIREFOX_VERSION)), Node ($(arg NODE_MAJOR).x), base $(sed -n 's/^FROM //p' "$DOCKERFILE" | head -1)"
+exit "$rc"
