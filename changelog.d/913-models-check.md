@@ -1,0 +1,2 @@
+### Fixed
+- **`scripts/models-check` aceita id colado a outro texto no binário do claude** (#913). O `claude` junta os ids sem separador (`claude-haiku-5-5claude-sonnet-5-5`), e a busca só aceitava o id isolado: o `claude-haiku-5-5` saía `FALTA` no 2.1.346 sem faltar. Um id que só existe como começo de outro (`claude-haiku-5` em `claude-haiku-5-5`) continua `FALTA`. Sem release: `scripts/models-check` não vai na imagem; entra com `git pull`.
