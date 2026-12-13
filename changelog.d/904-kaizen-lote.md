@@ -1,2 +1,0 @@
-### Changed
-- **Prompts do swarm e auditoria de PR** (#904). A autorização permanente de merge exige o SonarCloud só em repo com projeto; a triagem diz se o merge na `main` publica; a auditoria lê todo arquivo do diff na primeira vez. **Precisa de release** (`docker/swarm/merge.md` e `docker/swarm/triagem.md` entram na imagem, em `/usr/local/lib/oute/swarm/`, por `docker/Dockerfile:191`). A skill `addons/` não entra na imagem.

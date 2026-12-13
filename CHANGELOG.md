@@ -4,6 +4,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.14] - 2026-12-13
+
+### Changed
+- **Prompts do swarm e auditoria de PR** (#904). A autorização permanente de merge exige o SonarCloud só em repo com projeto; a triagem diz se o merge na `main` publica; a auditoria lê todo arquivo do diff na primeira vez. **Precisa de release** (`docker/swarm/merge.md` e `docker/swarm/triagem.md` entram na imagem, em `/usr/local/lib/oute/swarm/`, por `docker/Dockerfile:191`). A skill `addons/` não entra na imagem.
+- **Acompanhamento do swarm: sem projeto no SonarCloud, o CI verde não exige o check** (#909). Repo com `oute-sonar project` = 5 não tem o `SonarCloud Code Analysis`; o dispatcher passa a ler o CI verde sem ele, também no item do #426. **Precisa de release** (`docker/swarm/acompanhamento.md` entra na imagem, em `/usr/local/lib/oute/swarm/`, por `docker/Dockerfile:191`).
+- **Worker encerra o processo em segundo plano** (#910). Antes de `PRONTO` ou `BLOQUEADO`, o worker encerra pelo PID o processo em segundo plano que subiu para o teste (servidor, banco). Não mata por nome nem processo de outra sessão. **Precisa de release** (`docker/swarm-worker.md` entra na imagem, por `docker/Dockerfile:190`).
+
+### Fixed
+- **Premerge recusa PR em rascunho** (#907). `oute-swarm premerge` sai com 8 quando o PR está em rascunho, em vez de liberar o merge que o `gh pr merge` recusaria depois. O worker não espera o SonarCloud para tirar o PR do rascunho quando o repo não tem projeto nele. **Precisa de release** (`docker/oute-swarm`, `docker/swarm-worker.md` e `docker/swarm/merge.md` entram na imagem, por `docker/Dockerfile:187`, `:190` e `:191`).
+- **`scripts/models-check` aceita id colado a outro texto no binário do claude** (#913). O `claude` junta os ids sem separador (`claude-haiku-5-5claude-sonnet-5-5`), e a busca só aceitava o id isolado: o `claude-haiku-5-5` saía `FALTA` no 2.1.346 sem faltar. Um id que só existe como começo de outro, seguido de dígito ou de `-`, `.` ou `_` com letra ou dígito (`claude-haiku-5` em `claude-haiku-5-5` ou em `claude-haiku-5-5-fast`), continua `FALTA`. Sem release: `scripts/models-check` não vai na imagem; entra com `git pull`.
+
 ## [0.8.13] - 2026-11-16
 
 ## [0.8.12] - 2026-11-02
