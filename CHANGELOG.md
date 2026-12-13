@@ -4,6 +4,22 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.21] - 2026-12-13
+
+### Changed
+- **swarm: prompts do dispatcher enxutos, parte 1** (#939, alavanca D). Mesmas regras, menos texto: `swarm/acompanhamento.md` cai de 16 285 para 10 044 bytes (−38%) e `swarm/triagem.md`, de 12 888 para 7 583 (−41%). Os dois tetos de `docs/prompts-teto.md` baixam junto (10 100 e 7 600). **Precisa de release** (prompts na imagem).
+- **swarm: prompts do dispatcher enxutos, parte 2** (#939, alavanca D). As regras são as mesmas, com menos texto: `swarm/casos.md` vai de 8 090 para 5 449 bytes (−33%), `swarm/merge.md` de 7 763 para 6 018 (−22%) e `swarm/auditoria.md` de 7 396 para 5 578 (−25%), com os tetos baixados junto. Duas correções:
+  - O `casos.md` dizia "merge só quando o Bardi pedir, PR por PR", contra a autorização da rodada; agora diz "pela autorização da rodada ou pela escolha do Bardi".
+  - Com `merge como está` e a autorização da rodada, a auditoria vai direto ao merge, sem montar o pedido.
+- **Precisa de release** (prompts na imagem).
+- **swarm: prompts do dispatcher enxutos, parte 3** (#939, alavanca D). Com menos texto e as mesmas regras:
+  - `swarm/fechamento.md`: 6 897 → 4 240 bytes;
+  - `swarm/kaizen.md`: 5 738 → 4 208 bytes;
+  - `swarm/abertura.md`: 6 254 → 4 386 bytes;
+  - `swarm/pagina.md`: 4 677 → 3 332 bytes.
+
+  Os tetos baixaram junto. Com D1 e D2, o dispatcher (núcleo + etapas) vai de ~100,7 KB para ~60,6 KB (−40%). A sessão kaizen passa a fazer merge pela autorização da rodada, como as outras. **Precisa de release** (prompts na imagem).
+
 ## [0.8.20] - 2026-12-13
 
 ### Changed
