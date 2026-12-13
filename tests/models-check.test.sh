@@ -178,6 +178,30 @@ check "id que é prefixo de outro: FALTA no Codex"       has_line "FALTA gpt-6.1
 table -e 's/claude-opus-5-5/claude-opus-5-5[1m]/'
 mc --table "$TMP/table.toml"
 check "id com [1m]: confere o id sem o sufixo"          has_line "ok claude-opus-5-5[1m] (claude)"
+# #913: o binário do claude junta os ids sem separador (`claude-haiku-5-5claude-sonnet-5-5`): o id colado a outro texto conta
+printf 'x="%s%s";\ny="%s";\n' "$HAIKU5" "$SONNET" "$OPUS" > "$TMP/claude-colado"
+table -e "s/$HAIKU/$HAIKU5/"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-colado" mc --table "$TMP/table.toml"
+check "id colado a outro id (antes e depois): ok"        bash -c 'grep -qxF "ok $1 (claude)" <<<"$3" && grep -qxF "ok $2 (claude)" <<<"$3"' _ "$HAIKU5" "$SONNET" "$OUT"
+check "id em linha própria no mesmo binário: ok"         has_line "ok $OPUS (claude)"
+# #913: o id que é só começo de outro colado a ele (claude-haiku-5 em claude-haiku-5-5…) continua FALTA
+table -e "s/$HAIKU/claude-haiku-5/"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-colado" mc --table "$TMP/table.toml"
+check "começo de id colado a outro: FALTA no Claude"     has_line "FALTA claude-haiku-5 (claude)"
+# e o id seguido de dígito, ou de -, . ou _ com letra ou dígito, é começo de um id mais longo: FALTA
+# (#914: o sufixo em letras, claude-haiku-5-5-fast, também é id mais longo)
+printf 'x="%s-fast";\ny="%s_b";\nz="%s.a";\n' "$HAIKU5" "$HAIKU5" "$HAIKU5" > "$TMP/claude-sufixo-letra"
+table -e "s/$HAIKU/$HAIKU5/"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-sufixo-letra" mc --table "$TMP/table.toml"
+check "id seguido de -, _ ou . com letra: FALTA no Claude" has_line "FALTA $HAIKU5 (claude)"
+# o id colado direto a letra (sem separador) continua ok: é o caso do binário do claude
+printf 'x="%sclaude-sonnet";\n' "$HAIKU5" > "$TMP/claude-colado-letra"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-colado-letra" mc --table "$TMP/table.toml"
+check "id colado direto a letra (sem separador): ok"     has_line "ok $HAIKU5 (claude)"
+printf 'x="%s0";\ny="%s.1";\n' "$HAIKU5" "$HAIKU5" > "$TMP/claude-mais-longo"
+table -e "s/$HAIKU/$HAIKU5/"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-mais-longo" mc --table "$TMP/table.toml"
+check "id seguido de dígito ou .dígito: FALTA no Claude" has_line "FALTA $HAIKU5 (claude)"
 
 # ---------------------------------------------------------------- 3. esforço não suportado
 table -e 's/effort = "medium"/effort = "ultra"/'

@@ -41,7 +41,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 PHASES = ("strat", "intent", "spec", "arch", "design", "plan", "build", "qa", "ship", "ops", "learn", "iter", "ctx")
 CACHE_MAX_DAYS = 7
-ID_CHARS = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
+LONGER_ID = re.compile(rb"[0-9]|[-._][0-9A-Za-z]")   # o que, logo depois de um id no binário, o torna começo de outro (#913)
 SHIM = "oute-agent-shim"
 USAGE = "uso: models-check [--table <arquivo>]"
 
@@ -142,11 +142,12 @@ def claude_bin():
 
 
 def in_binary(mm, model):
-    """o id aparece inteiro no binário (não como parte de um id mais longo)"""
+    """o id aparece no binário, mesmo colado a outro texto (o binário junta ids: `claude-haiku-5-5claude-sonnet-5-5`),
+    mas não como começo de um id mais longo: depois dele não pode vir dígito, nem `-`, `.` ou `_` seguido de letra ou dígito"""
     needle, at = model.encode(), 0
     while (at := mm.find(needle, at)) != -1:
         end = at + len(needle)
-        if (at == 0 or mm[at - 1] not in ID_CHARS) and (end == len(mm) or mm[end] not in ID_CHARS):
+        if not LONGER_ID.match(mm[end:end + 2]):
             return True
         at += 1
     return False
