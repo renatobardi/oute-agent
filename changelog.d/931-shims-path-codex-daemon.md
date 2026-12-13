@@ -1,5 +1,0 @@
-### Fixed
-- **Shims de claude/codex na frente do PATH também no shell de login** (#931). O `~/.profile` do Ubuntu carrega o `~/.bashrc` e depois põe `~/.local/bin` na frente; no `oute ssh` (e no `bash -l` do `docker exec`) o agente do home abria sem o shim, sem worktree por sessão nem marca. O entrypoint (`agent_wrap_rc`) põe a linha do `agent-wrap.sh` no fim do `.bashrc` e do `.profile`, uma vez em cada; home antigo ganha a do `.profile` na próxima subida. Teste `tests/entrypoint-agent-wrap.test.sh`. **Precisa de release** (entrypoint).
-
-### Added
-- **Aviso do shim quando o processo de fundo do Codex está em outra versão** (#931). Depois que o `codex` se atualiza, o `app-server-daemon` que já rodava fica na versão antiga e a sessão nova cai na hora com "Disconnected". O shim compara as versões e, se diferem, avisa em stderr com os PIDs para encerrar (não encerra sozinho: pode haver outra sessão do Codex usando o processo). Teste `tests/oute-agent-shim-codex-daemon.test.sh`. **Precisa de release** (shim na imagem).
