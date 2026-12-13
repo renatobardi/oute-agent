@@ -74,7 +74,10 @@ check "ai-memory: install-mcp e install-hooks para claude-code e codex" bash -c 
   l="$1"; for c in install-mcp install-hooks; do for a in claude-code codex; do grep -q "^$c .*--\(client\|agent\) $a " "$l" || exit 1; done; done' _ "$H/ai-memory.log"
 check "ai-memory: --session-aware só no claude-code"    bash -c '
   [ "$(grep -c -- "--session-aware" "$1")" -eq 1 ] && grep -- "--session-aware" "$1" | grep -q -- "--client claude-code"' _ "$H/ai-memory.log"
-check "ai-memory: --project-strategy repo-root nos hooks" bash -c '[ "$(grep "^install-hooks" "$1" | grep -c -- "--project-strategy repo-root")" -eq 2 ]' _ "$H/ai-memory.log"
+check "ai-memory: --project-strategy repo-root nos hooks (claude-code, codex, pi)" bash -c '[ "$(grep "^install-hooks" "$1" | grep -c -- "--project-strategy repo-root")" -eq 3 ]' _ "$H/ai-memory.log"
+check "ai-memory: pi só com install-hooks (sem MCP próprio; a extensão faz a ponte)" bash -c '
+  grep -q "^install-hooks .*--agent pi " "$1" && ! grep -q "^install-mcp .*--client pi " "$1"' _ "$H/ai-memory.log"
+check "ai-memory: a extensão do Pi gravada"             test -s "$H/.pi/agent/extensions/ai-memory-pi.ts"
 check "addons: links das skills em ~/.claude/skills e ~/.agents/skills" bash -c '
   s="$(ls "$1"/addons/skills | head -1)"; [ -L "$2/.claude/skills/$s" ] && [ -L "$2/.agents/skills/$s" ]' _ "$ROOT" "$H"
 check "eventos: marca since gravada"                    test -s "$H/.oute/emit/since"
