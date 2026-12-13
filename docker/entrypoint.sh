@@ -96,9 +96,33 @@ EOF
 }
 
 # ---------------------------------------------------------------- 3. agentes
+# Pi (#919): provider `oute` do ~/.pi/agent/models.json = o llm-proxy-pi (OpenAI-compatível; a chave fica no proxy, o
+# Pi manda uma fictícia) e o padrão do settings.json = o primeiro de OUTE_PI_MODELS. Edição estrutural (jq): o resto dos
+# dois arquivos fica. Sem OUTE_PI_LLM_URL ou OUTE_PI_MODELS, não mexe em nada.
+# tests/entrypoint-pi-config.test.sh extrai esta função e a roda num HOME temporário.
+pi_config() {
+  local dir="$HOME/.pi/agent" url="${OUTE_PI_LLM_URL:-}" models="${OUTE_PI_MODELS:-}" mj sj first
+  if [[ -z "$url" || -z "$models" ]]; then
+    log "pi: sem OUTE_PI_LLM_URL ou OUTE_PI_MODELS; ~/.pi/agent não tocado"
+    return 0
+  fi
+  first="${models%%,*}"; first="${first// /}"
+  mkdir -p "$dir"
+  mj="$dir/models.json"; sj="$dir/settings.json"
+  [[ -s "$mj" ]] || echo '{}' > "$mj"
+  [[ -s "$sj" ]] || echo '{}' > "$sj"
+  jq --arg url "$url" --arg models "$models" '.providers.oute = {baseUrl: $url, api: "openai-completions",
+      apiKey: "sem-chave-no-agent", models: ($models | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))
+      | map({id: .}))}' "$mj" > "$mj.tmp" && mv "$mj.tmp" "$mj" || { log "AVISO: falha ao gravar $mj"; return 0; }
+  jq --arg m "$first" '. + {defaultProvider: "oute", defaultModel: $m}' "$sj" > "$sj.tmp" && mv "$sj.tmp" "$sj" \
+    || log "AVISO: falha ao gravar $sj"
+  return 0
+}
+
 setup_agents() {
-  # Agentes: Claude Code (principal) e Codex (reserva), os dois por assinatura (ADR-02). O Pi saiu (#217): o que ele
-  # deixou em ~/.pi fica no volume, sem ser tocado.
+  # Agentes: Claude Code (principal) e Codex (reserva), os dois por assinatura (ADR-02); Pi só de uso manual, pelo
+  # llm-proxy-pi (#919, ADR-02 adendo).
+  pi_config
 
   # ai-memory: hooks + MCP em cada agente (idempotente)
   if command -v ai-memory >/dev/null; then
@@ -106,8 +130,6 @@ setup_agents() {
     local tok=(); [[ -n "${AI_MEMORY_AUTH_TOKEN:-}" ]] && tok=(--auth-token "$AI_MEMORY_AUTH_TOKEN")
     IFS=',' read -ra AGENTS <<< "${OUTE_AGENTS:-claude-code,codex}"
     for a in "${AGENTS[@]}"; do
-      # OUTE_AGENTS antigo no .env do host ainda pode listar o Pi
-      [[ "$a" != pi ]] || { log "OUTE_AGENTS: Pi saiu do stack (#217); ignorado"; continue; }
       # Claude: bridge stdio "session-aware" (manda o id da sessão em cada chamada MCP; servidor em auto_scope per_session)
       local sa=(); [[ "$a" == claude-code ]] && sa=(--session-aware)
       ai-memory install-mcp   --client "$a" --apply --server-url "$url/mcp" "${sa[@]}" "${tok[@]}" >/dev/null 2>&1 || log "ai-memory mcp: $a não suportado"
@@ -152,8 +174,8 @@ setup_agents() {
 
   # canal de aprovação (oute-propose / oute approve): instrução para os agentes, num bloco gerenciado —
   # o resto de cada arquivo (do usuário ou de outras ferramentas) não é tocado
-  mkdir -p "$HOME/outbox" "$HOME/inbox"
-  local notes; for notes in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"; do
+  mkdir -p "$HOME/outbox" "$HOME/inbox" "$HOME/.pi/agent"
+  local notes; for notes in "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"; do
     python3 - "$notes" /usr/local/lib/oute/agent-notes.md <<'PY' || log "AVISO: falha ao atualizar $notes"
 import pathlib, re, sys
 path, src = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]).read_text().strip()
@@ -247,6 +269,19 @@ shell_env_rc() {
   return 0
 }
 
+# ---------------------------------------------------------------- 5c. shims na frente do PATH (#931)
+# O ~/.profile do Ubuntu carrega o ~/.bashrc e DEPOIS põe ~/.local/bin na frente: no shell de login (`oute ssh`,
+# `bash -l`) o claude/codex do home vinha antes do shim, sem worktree por sessão nem marca. A linha do agent-wrap vai no
+# fim dos dois arquivos (uma vez em cada; o home é volume e persiste entre containers).
+# tests/entrypoint-agent-wrap.test.sh extrai esta função e a roda num HOME temporário.
+agent_wrap_rc() {
+  local wrap="${OUTE_AGENT_WRAP:-/usr/local/lib/oute/agent-wrap.sh}" f
+  for f in "$HOME/.bashrc" "$HOME/.profile"; do
+    grep -qF "$wrap" "$f" 2>/dev/null || printf '\n%s\n' "[ -f $wrap ] && . $wrap" >> "$f"
+  done
+  return 0
+}
+
 # ---------------------------------------------------------------- run
 case "$MODE" in
   serve)
@@ -258,9 +293,8 @@ case "$MODE" in
     declare -px | grep -E '^declare -x (GH_|OUTE_|AI_MEMORY|GOOGLE_APP|AWS_|RCLONE_CONFIG_|OTEL_|CLAUDE_CODE_|SONAR_)' \
       > "$HOME/.oute_env"
     shell_env_rc
-    # claude/codex no checkout principal de um repo -> sessão numa worktree própria (oute-task); só shell interativo
-    grep -q 'agent-wrap.sh' "$HOME/.bashrc" 2>/dev/null \
-      || printf '\n%s\n' '[ -f /usr/local/lib/oute/agent-wrap.sh ] && . /usr/local/lib/oute/agent-wrap.sh' >> "$HOME/.bashrc"
+    # claude/codex no checkout principal de um repo -> sessão numa worktree própria (oute-task): shims na frente do PATH
+    agent_wrap_rc
 
     # oute-emit (#166, #167): reconcilia a inbox e reenvia o spool em segundo plano (a subida não espera)
     flush_spool </dev/null >/dev/null 2>&1 &

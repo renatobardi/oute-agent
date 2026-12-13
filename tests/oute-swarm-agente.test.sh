@@ -64,7 +64,7 @@ check "inválido: código != 0"                            [ "$RC" -ne 0 ]
 check "inválido: mensagem clara"                         grep -qF 'agente inválido: foo; use claude ou codex' <<<"$ERR"
 check "inválido: nenhuma rodada criada"                  so_teste
 opn --max 2 --agent pi
-check "Pi na abertura: recusado, sem rodada"             [ "$RC" -ne 0 -a "$(grep -c 'Pi saiu do stack (#217)' <<<"$ERR")" -eq 1 ]
+check "Pi na abertura: recusado, sem rodada"             [ "$RC" -ne 0 -a "$(grep -c 'Pi é só de uso manual (#919)' <<<"$ERR")" -eq 1 ]
 check "Pi na abertura: nenhuma rodada criada"            so_teste
 # 10d. spawn numa rodada com workers=codex: padrão do meta, sobreposição e kaizen
 CASE=agente-spawn; round "$CASE"; echo workers=codex >> "$STATE/meta"
@@ -91,7 +91,7 @@ check "avulso: claude, mesmo com rodada workers=codex"   [ "$RC" -eq 0 -a "$(sp_
 sed -i.bak 's/^workers=.*/workers=pi/' "$STATE/meta"; before="$(cat "$STATE/spawned")"; tabs="$(grep -c 'tab create' "$FAKE/herdr.log")"
 sw spawn 13-x "instrução" --kaizen
 check "meta inválido: código != 0"                       [ "$RC" -ne 0 ]
-check "meta inválido: mensagem com a origem"             grep -qF 'Pi saiu do stack (#217), use claude ou codex (workers= do meta da rodada swarm-test)' <<<"$ERR"
+check "meta inválido: mensagem com a origem"             grep -qF 'Pi é só de uso manual (#919): abra com pi ou oute-task <slug> pi (workers= do meta da rodada swarm-test)' <<<"$ERR"
 check "meta inválido: nada registrado nem aberto"        [ "$(cat "$STATE/spawned")" == "$before" -a "$(grep -c 'tab create' "$FAKE/herdr.log")" -eq "$tabs" ]
 sw spawn 13-y "instrução" --kaizen --agent claude
 check "meta inválido + --agent: abre com o explícito"    [ "$RC" -eq 0 -a "$(sp_agent swarm-test 13-y)" == claude ]

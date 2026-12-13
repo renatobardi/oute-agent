@@ -234,6 +234,13 @@ Junto: #212 (`--agent` da rodada), #214 (dispatcher), #220 (check dos ids da tab
 - As colunas `zai`, Sonnet e Haiku 4.5 vêm de `docker/regression/baseline.json` (`measured_at` 2026-10-08), que guarda só verde ou vermelho por tarefa. As chaves `@haiku5` não entram na linha de base nesta decisão.
 **Risco registrado:** a reserva passa de um modelo medido em uso (Sonnet) para um medido só em 3 rodadas da regressão. **Como se confere:** pelos ajustes até a auditoria passar e pelo agent-studio (a medida da #409), nas sessões que abrirem no Haiku 5.5; volta ao Sonnet com uma linha na tabela se a medida piorar.
 
+### Adendo 2026-12-13 — o Pi volta, só de uso manual (decisão do Bardi, #919)
+
+**Decisão:** o Pi (`@earendil-works/pi-coding-agent`, versão fixa no `Dockerfile`, `PI_VERSION`) volta como terceiro harness, **só de uso manual**: abre com `pi` (o shim) ou `oute-task <slug> pi`. Fica fora da tabela de fase, do `oute-select` e do `oute-swarm` (`--agent pi`, `spawn` e `workers=pi` recusam com a mensagem "Pi é só de uso manual"). Não tem assinatura: o modelo vem de uma **API key** do OpenRouter que fica num proxy, nunca no `agent`.
+**Como:** o serviço `llm-proxy-pi` do compose (mesmo `oute-llm-proxy` da #459, profile `llm-proxy-pi`, chave `OPENROUTER_PI_API_KEY` na pasta `oute-services`, `LLM_PROXY_AGENT=pi`) repassa as chamadas e manda o consumo ao collector com `oute.agent=pi` (span `ai_memory.llm_request`, que o agent-studio já soma por agente; ADR-08 §11). Diferente do proxy do ai-memory, este fica na rede `oute`, onde o `agent` o alcança. O entrypoint grava o provider `oute` no `~/.pi/agent/models.json` (OpenAI-compatível, chave fictícia, modelos de `OUTE_PI_MODELS`) e o padrão no `settings.json`, por edição estrutural (jq). Só a cópia da imagem roda: o shim ignora um `pi` antigo em `~/.local/bin`, e o `oute-agents-install` não instala o Pi no home.
+**O que não muda:** Claude principal e Codex reserva; a tabela de fase; o jev-router, o LiteLLM e o roteamento do OpenRouter continuam fora (#218).
+**Risco registrado:** o `agent` roda em yolo e alcança o `llm-proxy-pi`, então uma sessão qualquer pode gastar a chave do Pi. O limite de gasto fica na chave, no OpenRouter, e o gasto aparece no agent-studio como `pi`.
+
 ## Histórico
 
 ### Roteamento Jev + OpenRouter (2026-09-23 a 2026-09-30)

@@ -696,7 +696,7 @@ def main(argv):
         return next_subscription(opt, phases, exceptions, default, subs)
     agents = list(dict.fromkeys(x["agent"] for x in subs))
     if agent == "pi":
-        die("Pi saiu do stack (#217), use claude ou codex")
+        die("Pi é só de uso manual (#919): abra com pi ou oute-task <slug> pi")
     if agent and agent not in agents:
         die(f"agente inválido: {agent}; use {' ou '.join(agents)}")
     for flag in ("subscription", "prefer"):

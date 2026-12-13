@@ -69,10 +69,14 @@ ARG CLAUDE_CODE_SHA256_ARM64=50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59
 ARG CLAUDE_CODE_SHA256_AMD64=a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026
 ARG CODEX_VERSION=0.177.4
 ARG CODEX_INSTALLER_SHA256=a1b306ce2341477eb7d1394055936020e2e1e2889ef02381b2265b57b37b991d
+# pi (#919): só uso manual, só a cópia da imagem (o shim não usa um pi do home); versão fixa, sem instalador no home.
+# O modelo vem do llm-proxy-pi (provider `oute`, ~/.pi/agent/models.json do entrypoint).
+ARG PI_VERSION=1.10.0
 RUN --mount=type=cache,target=/root/.npm \
     npm install -g --prefix /opt/oute/agents --no-fund --no-audit \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
       "@openai/codex@${CODEX_VERSION}" \
+      "@earendil-works/pi-coding-agent@${PI_VERSION}" \
     && case "$TARGETARCH" in \
          arm64) sum="$CLAUDE_CODE_SHA256_ARM64" ;; \
          amd64) sum="$CLAUDE_CODE_SHA256_AMD64" ;; \
@@ -277,7 +281,7 @@ COPY docker/shims/gh /usr/local/lib/oute/shims/gh
 COPY docker/oute-guard-kill docker/codex-kill.rules /usr/local/lib/oute/
 # trava do `git` no checkout principal de /workspace/<repo>: checkout, switch, commit, merge e rebase recusados (#651)
 COPY docker/shims/git /usr/local/lib/oute/shims/git
-# `pi` continua como shim só para responder que o Pi saiu do stack (#217), mesmo com o binário antigo em ~/.local/bin
+# `pi` (#919): o shim abre só a cópia da imagem (/opt/oute/agents), mesmo com um binário antigo em ~/.local/bin
 WORKDIR /usr/local/lib/oute/shims
 RUN chmod 755 oute-agent-shim gh git && chmod 755 /usr/local/lib/oute/oute-guard-kill \
     && for a in claude codex pi; do ln -sf oute-agent-shim "$a"; done \

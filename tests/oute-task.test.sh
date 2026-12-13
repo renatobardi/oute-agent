@@ -40,6 +40,7 @@ mkdir -p "$BIN" "$NOEMIT" "$NOTASK" "$SHIMS" "$FAKE" "$WS" "$TMP/home"
 # $FAKE_RC; `claude auth status`/`codex login status` respondem por $FAKE_CLAUDE_AUTH_RC/$FAKE_CODEX_LOGIN_RC (#258)
 cp "$ROOT/tests/lib/fake-agent.sh" "$BIN/claude"
 cp "$BIN/claude" "$BIN/codex"
+cp "$BIN/claude" "$BIN/pi"   # #919: o Pi de uso manual (oute-task <slug> pi)
 # gh: `pr list --head <branch> …` responde 1 se o branch está em $FAKE/merged
 cat > "$BIN/gh" <<'SH'
 #!/usr/bin/env bash
@@ -589,7 +590,9 @@ t --model 'x y' 40-invalido claude
 check "--model inválido: código != 0, sem worktree"    [ "$RC" -ne 0 -a ! -e "$SP/proj-40-invalido" ]
 check "--model inválido: diz o motivo"                 grep -qF 'oute-select: modelo inválido: x y' <<<"$ERR"
 t --agent pi 40-pi
-check "--agent pi: recusado, sem worktree"             [ "$RC" -ne 0 -a ! -e "$SP/proj-40-pi" -a "$ERR" == "oute-task: Pi saiu do stack (#217), use claude ou codex" ]
+check "--agent pi: recusado, sem worktree"             [ "$RC" -ne 0 -a ! -e "$SP/proj-40-pi" -a "$ERR" == "oute-task: Pi é só de uso manual (#919): abra com pi ou oute-task <slug> pi" ]
+t 40-pimanual pi oi
+check "pi posicional (#919): abre na worktree, sem seletor" bash -c '[ "$1" -eq 0 ] && [ -d "$2" ] && [ "$(tr "\n" " " < "$3/pi.args" | sed "s/ $//")" = oi ] && [ "$(cat "$3/pi.pwd")" = "$(cd "$2" && pwd -P)" ]' _ "$RC" "$SP/proj-40-pimanual" "$FAKE"
 t --agent gemini 40-gem
 check "--agent inválido: recusado"                     [ "$RC" -ne 0 -a ! -e "$SP/proj-40-gem" ]
 t --agent codex 40-conflito claude

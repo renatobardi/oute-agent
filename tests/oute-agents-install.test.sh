@@ -67,8 +67,9 @@ chmod +x "$STUB/curl"
   echo 'echo claude-fallback'
 } > "$FALLBACK/claude"
 printf '#!/bin/sh\necho codex-fallback\n' > "$FALLBACK/codex"
-chmod +x "$FALLBACK/claude" "$FALLBACK/codex"
-# pi: só o shim (o Pi saiu do stack, #217), como na imagem
+printf '#!/bin/sh\necho pi-fallback\n' > "$FALLBACK/pi"
+chmod +x "$FALLBACK/claude" "$FALLBACK/codex" "$FALLBACK/pi"
+# pi (#919): só a cópia da imagem, como na imagem
 for a in claude codex pi; do ln -s "$SHIM" "$SHIMS/$a"; done
 
 # caso novo: HOME limpo em $H
@@ -134,8 +135,8 @@ fresh one; run codex
 check "argumento: instala só o pedido"                      calls "codex "
 
 fresh gone; run pi
-check "pi: rc 1, sem instalar"                              bash -c "[[ $RC -eq 1 && ! -e '$H/install.calls' ]]"
-check "pi: erro claro"                                      said "Pi saiu do stack (#217), use claude ou codex"
+check "pi: rc 0, sem instalar no home"                      bash -c "[[ $RC -eq 0 && ! -e '$H/install.calls' ]]"
+check "pi: diz que vem da imagem"                           said "pi: vem só da imagem (#919"
 
 fresh unknown; run foo
 check "agente desconhecido: rc 1"                           [ "$RC" -eq 1 ]
@@ -160,10 +161,11 @@ check "shim com o agente no home: usa o do home"            [ "$OUT" = claude-ho
 shim "$TMP/nada" codex
 check "shim sem home nem reserva: rc 127"                   [ "$RC" -eq 127 ]
 check "shim sem home nem reserva: avisa"                    said "codex não encontrado"
-# pi: o binário antigo pode seguir em ~/.local/bin (volume oute-home); o shim vem antes e só avisa
+# pi (#919): o binário antigo pode seguir em ~/.local/bin (volume oute-home); o shim usa só a cópia da imagem
 printf '#!/bin/sh\necho pi-home\n' > "$H/.local/bin/pi"; chmod +x "$H/.local/bin/pi"
 shim "$FALLBACK" pi
-check "shim pi: rc 1, não abre o binário antigo"            bash -c "[[ $RC -eq 1 && '$OUT' != *pi-home* ]]"
-check "shim pi: erro claro"                                 said "Pi saiu do stack (#217), use claude ou codex"
+check "shim pi: abre a cópia da imagem, não a do home"       bash -c "[[ $RC -eq 0 && '$OUT' == pi-fallback ]]"
+shim "$TMP/nada" pi
+check "shim pi sem a cópia da imagem: rc 127"                bash -c "[[ $RC -eq 127 && '$OUT' == *'pi não encontrado'* ]]"
 
 check_end
