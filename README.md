@@ -8,7 +8,7 @@ Decisões de arquitetura (ADRs) ficam em [`docs/adr/`](docs/adr/): `0001-runtime
 
 | serviço | imagem | papel | rede |
 |---|---|---|---|
-| `agent` | `ghcr.io/renatobardi/oute-agent:<VERSION>` | Ubuntu 24.04 + agentes/CLIs, sshd, herdr | `127.0.0.1:2222` (nunca `0.0.0.0`) |
+| `agent` | `ghcr.io/renatobardi/oute-agent:<VERSION>` | Ubuntu 26.04 + agentes/CLIs, sshd, herdr | `127.0.0.1:2222` (nunca `0.0.0.0`) |
 | `ai-memory` | `akitaonrails/ai-memory` | memória compartilhada entre agentes (MCP + hooks) | interna |
 | `otel-collector` | `otel/opentelemetry-collector-contrib` | telemetria → bucket OCI + agent-studio (tudo, com conteúdo; fila em disco por destino) | interna |
 | `agent-studio` | `ghcr.io/renatobardi/oute-agent:<VERSION>` (mesma imagem, outro comando) | **só no oute-server** (profile `agent-studio`): recebe OTLP/HTTP JSON do collector de cada host, grava a telemetria no DuckDB e o estado no SurrealDB; API só leitura e tela (ADR-08) | `127.0.0.1:8430` (nunca `0.0.0.0`); os outros hosts chegam por `agent-studio.oute.pro`, só na tailnet |
