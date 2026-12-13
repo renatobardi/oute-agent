@@ -4,6 +4,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.18] - 2026-12-13
+
+### Changed
+- **Kaizen #934: dispatcher pergunta ao abrir em modelo menor e reabre com nome novo** (#934). Sessão que abre em modelo menor que o da triagem vira pergunta numerada ao Bardi. Reabrir em Sonnet, depois de reprovação 2× em Haiku, usa nome novo de aba com o modelo no fim. Precisa de release: `docker/swarm/abertura.md` e `docker/swarm/casos.md` são copiados para a imagem.
+
 ## [0.8.17] - 2026-12-13
 
 ### Added
