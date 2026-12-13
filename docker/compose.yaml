@@ -23,7 +23,7 @@ services:
       # só loopback por padrão: host tem IP público e o Docker publica portas por fora do ufw (#17)
       - "${OUTE_SSH_BIND:-127.0.0.1}:${OUTE_SSH_PORT:-2222}:2222"
     environment:
-      OUTE_AGENTS: ${OUTE_AGENTS:-claude-code,codex}
+      OUTE_AGENTS: ${OUTE_AGENTS:-claude-code,codex,pi}
       # agentes sem prompts de aprovação dentro do container (ADR-01); 0 = padrão de cada agente
       OUTE_AGENT_YOLO: ${OUTE_AGENT_YOLO:-1}
       AI_MEMORY_SERVER_URL: http://ai-memory:49374

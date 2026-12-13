@@ -96,9 +96,11 @@ EOF
 }
 
 # ---------------------------------------------------------------- 3. agentes
-# Pi (#919): provider `oute` do ~/.pi/agent/models.json = o llm-proxy-pi (OpenAI-compatível; a chave fica no proxy, o
-# Pi manda uma fictícia) e o padrão do settings.json = o primeiro de OUTE_PI_MODELS. Edição estrutural (jq): o resto dos
-# dois arquivos fica. Sem OUTE_PI_LLM_URL ou OUTE_PI_MODELS, não mexe em nada.
+# Pi (#919): o provider `openrouter` embutido do Pi com a URL trocada pela do llm-proxy-pi (a chave fica no proxy; o Pi
+# manda uma fictícia). O catálogo do Pi segue valendo para esses modelos: contexto, saída máxima, raciocínio, custo e
+# compat do OpenRouter (antes, com o provider próprio `oute`, todo modelo caía no padrão de 128k). No settings.json: o
+# padrão = o primeiro de OUTE_PI_MODELS e `enabledModels` = a lista (ciclo do Ctrl+P). O provider `oute` da 0.8.16 sai.
+# Edição estrutural (jq): o resto dos dois arquivos fica. Sem OUTE_PI_LLM_URL ou OUTE_PI_MODELS, não mexe em nada.
 # tests/entrypoint-pi-config.test.sh extrai esta função e a roda num HOME temporário.
 pi_config() {
   local dir="$HOME/.pi/agent" url="${OUTE_PI_LLM_URL:-}" models="${OUTE_PI_MODELS:-}" mj sj first
@@ -111,11 +113,12 @@ pi_config() {
   mj="$dir/models.json"; sj="$dir/settings.json"
   [[ -s "$mj" ]] || echo '{}' > "$mj"
   [[ -s "$sj" ]] || echo '{}' > "$sj"
-  jq --arg url "$url" --arg models "$models" '.providers.oute = {baseUrl: $url, api: "openai-completions",
-      apiKey: "sem-chave-no-agent", models: ($models | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))
-      | map({id: .}))}' "$mj" > "$mj.tmp" && mv "$mj.tmp" "$mj" || { log "AVISO: falha ao gravar $mj"; return 0; }
-  jq --arg m "$first" '. + {defaultProvider: "oute", defaultModel: $m}' "$sj" > "$sj.tmp" && mv "$sj.tmp" "$sj" \
-    || log "AVISO: falha ao gravar $sj"
+  jq --arg url "$url" 'del(.providers.oute)
+      | .providers.openrouter = ((.providers.openrouter // {}) + {baseUrl: $url, apiKey: "sem-chave-no-agent"})' \
+    "$mj" > "$mj.tmp" && mv "$mj.tmp" "$mj" || { log "AVISO: falha ao gravar $mj"; return 0; }
+  jq --arg m "$first" --arg models "$models" '. + {defaultProvider: "openrouter", defaultModel: $m,
+      enabledModels: ($models | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))}' \
+    "$sj" > "$sj.tmp" && mv "$sj.tmp" "$sj" || log "AVISO: falha ao gravar $sj"
   return 0
 }
 
@@ -128,11 +131,13 @@ setup_agents() {
   if command -v ai-memory >/dev/null; then
     local url="${AI_MEMORY_SERVER_URL:-http://ai-memory:49374}"
     local tok=(); [[ -n "${AI_MEMORY_AUTH_TOKEN:-}" ]] && tok=(--auth-token "$AI_MEMORY_AUTH_TOKEN")
-    IFS=',' read -ra AGENTS <<< "${OUTE_AGENTS:-claude-code,codex}"
+    IFS=',' read -ra AGENTS <<< "${OUTE_AGENTS:-claude-code,codex,pi}"
     for a in "${AGENTS[@]}"; do
       # Claude: bridge stdio "session-aware" (manda o id da sessão em cada chamada MCP; servidor em auto_scope per_session)
       local sa=(); [[ "$a" == claude-code ]] && sa=(--session-aware)
-      ai-memory install-mcp   --client "$a" --apply --server-url "$url/mcp" "${sa[@]}" "${tok[@]}" >/dev/null 2>&1 || log "ai-memory mcp: $a não suportado"
+      # Pi não tem config de MCP: a extensão que o install-hooks grava (~/.pi/agent/extensions/ai-memory-pi.ts) faz a
+      # captura e a ponte para as ferramentas MCP do ai-memory
+      [[ "$a" == pi ]] || ai-memory install-mcp --client "$a" --apply --server-url "$url/mcp" "${sa[@]}" "${tok[@]}" >/dev/null 2>&1 || log "ai-memory mcp: $a não suportado"
       # repo-root: projeto = repo principal (subdiretórios e git worktrees caem no mesmo projeto; ver estudo ai-memory × worktrees)
       ai-memory install-hooks --agent  "$a" --apply --server-url "$url" --project-strategy repo-root "${tok[@]}" >/dev/null 2>&1 || log "ai-memory hooks: $a não suportado"
     done

@@ -5,6 +5,7 @@
 #   install-hooks --agent codex         -> [hooks.state."…"] com trusted_hash em ~/.codex/config.toml e ~/.codex/hooks.json
 #   install-mcp   --client claude-code  -> mcpServers em ~/.claude.json
 #   install-hooks --agent claude-code   -> hooks em ~/.claude/settings.json (jq, sem apagar o resto)
+#   install-hooks --agent pi            -> a extensão ~/.pi/agent/extensions/ai-memory-pi.ts (install-mcp --client pi: erro, como o real)
 #   run <agente> [opções] --executable <bin> -- <args…> (#367) -> como o real: AI_MEMORY_RUN_ID no ambiente e exec do <bin>
 #       com <args…>, no mesmo cwd; a linha do log leva as opções (--no-autowire, --yolo…) para o teste conferir
 #   handoffs --workspace W --project P --limit N --json (#435) -> o array de $FAKE_AI_MEMORY_HANDOFFS (`[]` sem ele); sai com
@@ -60,6 +61,10 @@ case "$agent:$cmd" in
     [[ -s "$HOME/.claude.json" ]] || echo '{}' > "$HOME/.claude.json"
     jq '.mcpServers["ai-memory"] = {command:"ai-memory",args:["serve","--transport","stdio"]}' "$HOME/.claude.json" > "$HOME/.claude.json.tmp"
     mv "$HOME/.claude.json.tmp" "$HOME/.claude.json" ;;
+  pi:install-hooks)
+    mkdir -p "$HOME/.pi/agent/extensions"; echo '// ai-memory falso' > "$HOME/.pi/agent/extensions/ai-memory-pi.ts" ;;
+  pi:install-mcp)
+    echo "ai-memory falso: Pi não tem config de MCP" >&2; exit 1 ;;
   claude-code:install-hooks)
     mkdir -p "$HOME/.claude"; s="$HOME/.claude/settings.json"; [[ -s "$s" ]] || echo '{}' > "$s"
     jq '.hooks.SessionStart = (.hooks.SessionStart // [{"hooks":[{"type":"command","command":"ai-memory hook"}]}])' "$s" > "$s.tmp"
