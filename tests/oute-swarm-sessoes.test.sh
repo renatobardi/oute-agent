@@ -166,6 +166,10 @@ check "tell: código 0"                                   [ "$RC" -eq 0 ]
 check "tell: Enter no pane da sessão"                    grep -q 'pane send-keys w1:p2 enter' "$FAKE/herdr.log"
 check "tell: registrado no log, com a mensagem"          grep -q " tell 7-bar ok"$'\t'"pode seguir\$" "$STATE/log"
 check "tell: prefixo do dispatcher (#214)"               [ "$(cat "$FAKE/field")" == "[dispatcher swarm-test, repassando o Bardi] pode seguir" ]
+# a cobrança automática do watch (#939) se apresenta como watch, não como repasse do Bardi
+: > "$FAKE/field"
+OUTE_SWARM_TELL_FROM=watch sw tell 7-bar "retome"
+check "tell do watch: prefixo [watch <rodada>] (#939)"   [ "$(cat "$FAKE/field")" == "[watch swarm-test] retome" ]
 sw list
 check "list: mostra a sessão de outro repo"              grep -q "7-bar w1:p2 claude .* $LAB kaizen" <<<"$OUT"
 # aba renomeada: o close acha pelo id gravado no spawn (5º campo, antes do repo)

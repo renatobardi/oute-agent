@@ -965,7 +965,8 @@ cmd_tell() {
   done
   (( ! wait )) || { waited=$(( SECONDS - start )); tag=" (--wait, ${waited}s)"; }
   # 2) digita, confere o campo e só então Enter. Não bateu: limpa (ctrl+c, só com a sessão pronta) e tenta uma vez
-  text="[dispatcher $(basename "$state"), repassando o Bardi] $msg"
+  # a cobrança automática do watch (#939) se apresenta como tal, não como repasse do Bardi
+  if [[ "${OUTE_SWARM_TELL_FROM:-}" == watch ]]; then text="[watch $(basename "$state")] $msg"; else text="[dispatcher $(basename "$state"), repassando o Bardi] $msg"; fi
   # acima de 800 caracteres o Claude Code mostra "[Pasted text #n]" e o campo não dá para conferir
   (( ${#text} <= 800 )) || refuse "mensagem longa demais (${#text} caracteres com o prefixo; máx. 800); resuma"
   # sem campo na tela (diálogo/lista; o herdr dá idle no codex nesses casos) nada é digitado: teclas ali escolhem opções
@@ -1491,12 +1492,17 @@ w_check_merged_issues() {
   done
 }
 
-# pendência parada (#766, da #767): PR aberto, CI vermelho em PR aberto, sessão parada sem PR ou `tell` não entregue que ficam 30 minutos sem
-# mudar (OUTE_WATCH_STALL_S, em segundos, padrão 1800). Sem modelo: o dispatcher não acorda para conferir, e o `watch` entrega
+# pendência parada (#766, da #767): PR aberto, CI vermelho em PR aberto, sessão parada sem PR ou `tell` não entregue que ficam 10 minutos sem
+# mudar (OUTE_WATCH_STALL_S, em segundos, padrão 600; era 1800 até a #939). Sem modelo: o dispatcher não acorda para conferir, e o `watch` entrega
 # uma linha só, `[pendencia]`, com tudo o que está parado. O estado de cada pendência é `pend|<id>` = `<estado>|<desde, epoch>`;
-# mudou o estado, o relógio recomeça. A linha sai uma vez e volta no máximo a cada 2 h (OUTE_WATCH_PEND_REPEAT_S, padrão 7200;
-# kaizen swarm-1027-0802: a cada 30 min repetiu 58 vezes no log) enquanto houver pendência parada (`pendemit`); a 1ª passada
+# mudou o estado, o relógio recomeça. A linha sai uma vez e volta no máximo a cada 30 min (OUTE_WATCH_PEND_REPEAT_S, padrão 1800;
+# foi 7200 da kaizen swarm-1027-0802 até a #939) enquanto houver pendência parada (`pendemit`); a 1ª passada
 # da rodada não emite. Sem pendência, ou nenhuma parada o bastante, nada sai.
+# Cobrança (#939, OUTE_WATCH_NUDGE, padrão 1; 0 desliga): sem esperar o dispatcher, o watch manda um `tell` à sessão parada
+# (idle/done, nunca blocked nem working) com o que fazer: sessão sem PR → abrir o PR ou terminar com BLOQUEADO; PR com CI
+# vermelho → corrigir. Uma cobrança por episódio (`nudge|<id>` = o `desde` da pendência); pergunta ao Bardi sem resposta
+# sobre o item segura a cobrança, como segura a pendência. Cada cobrança vira `[cobranca]` (log e fila do dispatcher); recusa
+# do tell fica só no log. OUTE_WATCH_TELL_CMD troca o comando do tell (testes).
 # OUTE_WATCH_CLOCK (arquivo com um epoch): relógio dos testes
 w_now() {
   local f="${OUTE_WATCH_CLOCK:-}" t=""
@@ -1524,11 +1530,57 @@ w_pergunta_cita() {
   grep -qE -- "(${alt})${re}([^0-9]|\$)" <<<"$ask"
   return $?
 }
+# w_owner <iid>: a aba (slug) da rodada cuja issue é <iid> (vazio se nenhuma)
+w_owner() {
+  local want="$1" s
+  for s in "${!W_IID[@]}"; do
+    [[ "${W_IID[$s]}" == "$want" ]] || continue
+    printf '%s' "$s"; return 0
+  done
+  return 0
+}
+# w_nudge <id da pendência> <slug> <motivo: sempr|<iid> ou ci|<pr>|<checks>> <desde> <idade em s>: a cobrança (#939). Uma por
+# episódio; só com a sessão idle/done (blocked espera decisão; working está trabalhando). A mensagem cabe no limite do tell
+w_nudge() {
+  local id="$1" slug="$2" why="$3" since="$4" age="$5" st msg cmd out min ref what rc last
+  if [[ "${W_PREV[nudge|$id]:-}" == "$since" ]]; then W_CUR["nudge|$id"]="$since"; return 0; fi
+  [[ "${OUTE_WATCH_NUDGE:-1}" == 1 ]] || return 0
+  # tell recusado (campo com texto, diálogo aberto): tenta de novo só depois de 5 min, sem encher o log
+  last="${W_PREV[nudgetry|$id]:-0}"; [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  if (( last && $(w_now) - last < 300 )); then W_CUR["nudgetry|$id"]="$last"; return 0; fi
+  st="${W_CUR[agent|$slug]:-}"
+  [[ "$st" == idle || "$st" == done ]] || return 0
+  min=$(( age / 60 ))
+  case "$why" in
+    sempr\|*)
+      ref="$(w_ref "${why#sempr|}")"; what="parada sem PR há $min min"
+      msg="Cobrança automática: você está parada sem PR há $min min. Continue a issue $ref: se terminou, abra o PR e termine com PRONTO $ref: <url>; se falta uma decisão que só o Bardi toma, termine com BLOQUEADO $ref: <pergunta>, opções numeradas e sua recomendação." ;;
+    ci\|*)
+      why="${why#ci|}"; ref="$(w_ref "${why%%|*}")"; what="CI vermelho no PR $ref há $min min"
+      msg="Cobrança automática: o CI do PR $ref está vermelho há $min min (${why#*|}). Leia o log do check que falhou (gh run view --log-failed), corrija, rode os testes afetados e empurre; termine com PRONTO quando o CI ficar verde." ;;
+    *) return 0 ;;
+  esac
+  cmd="${OUTE_WATCH_TELL_CMD:-}"
+  rc=0   # set -e: a recusa do tell não pode derrubar o watch
+  if [[ -n "$cmd" ]]; then
+    out="$("$cmd" "$slug" "$msg" 2>&1)" || rc=$?
+  else
+    out="$(OUTE_SWARM_TELL_FROM=watch OUTE_SWARM_ID="$(basename "$W_STATE")" "$0" tell "$slug" "$msg" 2>&1)" || rc=$?
+  fi
+  if (( rc == 0 )); then
+    W_CUR["nudge|$id"]="$since"
+    w_ev cobranca "$(w_label "$slug"): $what; tell de retomada enviado"
+  else
+    W_CUR["nudgetry|$id"]="$(w_now)"
+    w_ev cobranca "$(w_label "$slug"): tell de retomada recusado: $(printf '%s' "$out" | tail -1 | head -c 200)" log
+  fi
+  return 0
+}
 w_stalled() {
-  local quiet="$1" stall="${OUTE_WATCH_STALL_S:-1800}" rep="${OUTE_WATCH_PEND_REPEAT_S:-7200}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr
-  local -A cur=() refs=()
-  [[ "$stall" =~ ^[0-9]+$ ]] || stall=1800
-  [[ "$rep" =~ ^[0-9]+$ ]] || rep=7200
+  local quiet="$1" stall="${OUTE_WATCH_STALL_S:-600}" rep="${OUTE_WATCH_PEND_REPEAT_S:-1800}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr
+  local -A cur=() refs=() owner=() why=()
+  [[ "$stall" =~ ^[0-9]+$ ]] || stall=600
+  [[ "$rep" =~ ^[0-9]+$ ]] || rep=1800
   now="$(w_now)"
   for k in "${!W_CUR[@]}"; do
     case "$k" in
@@ -1539,13 +1591,17 @@ w_stalled() {
           [[ "$id" == "ci|$pr|"* && "${W_CUR[$id]}" == fail ]] && st+=", CI vermelho: ${id#"ci|$pr|"}"
         done
         [[ "${W_CUR[merge|$pr]:-}" != conflict ]] || st+=", em conflito"
-        cur["pr|$pr"]="PR $(w_ref "$pr") $st"; refs["pr|$pr"]="$(w_ref "$pr")" ;;
+        cur["pr|$pr"]="PR $(w_ref "$pr") $st"; refs["pr|$pr"]="$(w_ref "$pr")"
+        if [[ "$st" == *"CI vermelho"* ]]; then
+          iid="${k#pr|"$pr"|}"; owner["pr|$pr"]="$(w_owner "$iid")"; why["pr|$pr"]="ci|$pr|${st#aberto, CI vermelho: }"
+        fi ;;
       agent\|*)
         [[ "${W_CUR[$k]}" =~ ^(idle|done|blocked)$ && "${W_CUR[tab|${k#agent|}]:-}" == open ]] || continue
         slug="${k#agent|}"; iid="${W_IID[$slug]:-${slug%%-*}}"; has=0
         for id in "${!W_CUR[@]}"; do [[ "$id" == "pr|"*"|$iid" ]] && has=1; done
         [[ -z "${W_CUR[brpr|$slug]:-}" ]] || has=1   # PR aberto no branch da sessão (#874)
-        (( has )) || { cur["sessao|$slug"]="$(w_label "$slug"): ${W_CUR[$k]} sem PR"; refs["sessao|$slug"]="$(w_ref "$iid")"; } ;;
+        (( has )) || { cur["sessao|$slug"]="$(w_label "$slug"): ${W_CUR[$k]} sem PR"; refs["sessao|$slug"]="$(w_ref "$iid")"
+                       owner["sessao|$slug"]="$slug"; why["sessao|$slug"]="sempr|$iid"; } ;;
       telln\|*)
         slug="${k#telln|}"; iid="${W_IID[$slug]:-${slug%%-*}}"
         cur["tell|$slug"]="$(w_label "$slug"): tell não entregue"; refs["tell|$slug"]="$(w_ref "$iid")" ;;
@@ -1565,6 +1621,9 @@ w_stalled() {
     if (( age >= stall )) && ! w_pergunta_cita "$ask" "${refs[$id]:-}" "$rr"; then
       desc+="${desc:+; }${cur[$id]}"; n=$((n + 1))
       (( age <= oldest )) || oldest="$age"
+      (( quiet )) || [[ -z "${owner[$id]:-}" ]] || w_nudge "$id" "${owner[$id]}" "${why[$id]}" "$since" "$age"
+    elif [[ -n "${W_PREV[nudge|$id]:-}" && "${W_PREV[nudge|$id]}" == "$since" ]]; then
+      W_CUR["nudge|$id"]="$since"
     fi
   done < <(printf '%s\n' "${!cur[@]}" | sort)
   if (( ! quiet && n > 0 && now - last >= rep )); then
@@ -1579,14 +1638,14 @@ w_stalled() {
 # que o Bardi está digitando, nem às cegas num diálogo). Qualquer outra situação adia: a fila fica e a próxima passada
 # tenta de novo. Cada motivo de adiamento vai ao log uma vez, até a situação mudar. Pergunta pendente ao Bardi não adia
 # (#893): a resposta dele não passa pela fila, e segurar a fila pararia as outras sessões da rodada até ele responder.
-# Fila parada há OUTE_WATCH_DLV_STALL_S (padrão 3600) vira `[aviso]` só no log, que chega ao tray sem modelo (#893).
+# Fila parada há OUTE_WATCH_DLV_STALL_S (padrão 600; era 3600 até a #939) vira `[aviso]` só no log, que chega ao tray sem modelo (#893).
 w_dlv_wait() {
   local why="$1" now max
   if [[ "$why" != "$W_DLV_WHY" ]]; then
     slog "$W_STATE" "$(date -u +%FT%TZ) watch entrega adiada: $why ($(wc -l < "$W_STATE/watch.queue" | tr -d ' ') evento(s) na fila)"
     W_DLV_WHY="$why"
   fi
-  now="$(w_now)"; max="${OUTE_WATCH_DLV_STALL_S:-3600}"
+  now="$(w_now)"; max="${OUTE_WATCH_DLV_STALL_S:-600}"
   (( W_DLV_SINCE )) || W_DLV_SINCE="$now"
   if (( ! W_DLV_ALARM && now - W_DLV_SINCE >= max )); then
     w_ev aviso "entrega ao dispatcher parada há $(( (now - W_DLV_SINCE) / 60 )) min: $why" log

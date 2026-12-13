@@ -498,7 +498,7 @@ clock "$T0"
 hook 1 $((T0 + 1000))
 echo : > "$FAKE/on-sleep-2"
 OUTE_WATCH_STALL_S=abc OUTE_WATCH_CLOCK="$FAKE/clock" watch
-check "prazo: valor inválido usa 1800 s, nada aos 16 min" [ -z "$(pend_events)" ]
+check "prazo: valor inválido usa o padrão (600 s, #939), sai aos 16 min" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 16 min ou mais, sem mudança: PR #12 aberto" ]
 
 # 821, L4: pendência com pergunta ao Bardi sem resposta sobre o item não sai; sem pergunta sai (acima); outro item sai;
 # depois da resposta, sai. A pergunta casa com o número inteiro: "#12" não casa com "#120"
@@ -668,6 +668,81 @@ echo "$DEAD" > "$STATE/watch.pid"
 rel_religar
 check "religar: watch.pid de processo morto religa a rodada" [ "$OUT" == "watch religado, sem entrega (rodada sem dispatcher_pane): swarm-test" ]
 for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
+
+# ---------------------------------------------------------------- #939: vigia ativa (padrões novos e cobrança)
+# W_NEW=1: o watch roda com os padrões do oute-swarm (pendência em 10 min, repetição a cada 30 min, cobrança ligada).
+# A cobrança chama OUTE_WATCH_TELL_CMD (o dublê grava a aba e a mensagem; FAKE_TELL_RC decide o código)
+cat > "$BIN/fake-tell" <<'SH'
+#!/usr/bin/env bash
+printf '%s\t%s\n' "$1" "$2" >> "$FAKE/tells"
+exit "${FAKE_TELL_RC:-0}"
+SH
+chmod +x "$BIN/fake-tell"
+nwatch() { W_NEW=1 OUTE_WATCH_TELL_CMD="$BIN/fake-tell" OUTE_WATCH_CLOCK="$FAKE/clock" watch; return 0; }
+tells() { cat "$FAKE/tells" 2>/dev/null || true; return 0; }
+cob_events() { log_events | grep -F '[cobranca]' || true; return 0; }
+
+# sessão done sem PR: pendência aos 11 min, uma cobrança só por episódio, mesmo com a pendência repetindo aos 41 min
+CASE=n-sempr; round "$CASE"
+clock "$T0"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 500)); hook 3 $((T0 + 720)); hook 4 $((T0 + 900)); hook 5 $((T0 + 2520))
+echo : > "$FAKE/on-sleep-6"
+nwatch
+check "939 sem PR: pendência aos 11 min (padrão novo)"   [ "$(pend_events | head -1)" == "[pendencia] 1 parada(s) há 11 min ou mais, sem mudança: #7 foo: done sem PR" ]
+check "939 sem PR: repete aos 41 min (30 min depois)"    [ "$(pend_events | sed -n 2p)" == "[pendencia] 1 parada(s) há 41 min ou mais, sem mudança: #7 foo: done sem PR" ]
+check "939 sem PR: uma cobrança só, à aba da sessão"     [ "$(tells | wc -l | tr -d ' ')" -eq 1 ] && [ "$(tells | cut -f1)" == "7-foo" ]
+check "939 sem PR: a mensagem manda abrir o PR ou BLOQUEADO" bash -c 'grep -qF "parada sem PR há 11 min" <<<"$1" && grep -qF "PRONTO #7" <<<"$1" && grep -qF "BLOQUEADO #7" <<<"$1"' _ "$(tells)"
+check "939 sem PR: a mensagem cabe no limite do tell (700)" [ "$(tells | cut -f2 | wc -c)" -le 700 ]
+check "939 sem PR: evento [cobranca] no log"             [ "$(cob_events)" == "[cobranca] #7 foo: parada sem PR há 11 min; tell de retomada enviado" ]
+
+# PR com CI vermelho e a sessão done: cobrança de correção com o check; a sessão volta a trabalhar e para de novo = episódio novo
+CASE=n-ci; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN '[{"name":"lint","conclusion":"FAILURE","completedAt":"2026-06-01T00:05:00Z"}]'
+clock "$T0"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 720))
+echo : > "$FAKE/on-sleep-3"
+nwatch
+check "939 CI: cobrança de correção à sessão do PR"       [ "$(tells | wc -l | tr -d ' ')" -ge 1 ] && grep -qF "o CI do PR #12 está vermelho" <<<"$(tells)"
+check "939 CI: a mensagem cita o check"                   grep -qF "(lint)" <<<"$(tells)"
+check "939 CI: evento [cobranca] do CI"                   grep -qxF "[cobranca] #7 foo: CI vermelho no PR #12 há 12 min; tell de retomada enviado" <<<"$(cob_events)"
+
+# sessão blocked ou working: nunca é cobrada
+for st in blocked working; do
+  CASE="n-$st"; round "$CASE"
+  clock "$T0"
+  hook 1 $((T0 + 60)) "fake-tabs $st"; hook 2 $((T0 + 2000))
+  echo : > "$FAKE/on-sleep-3"
+  nwatch
+  check "939 $st: sem cobrança"                           [ -z "$(tells)" ]
+done
+
+# cobrança desligada (OUTE_WATCH_NUDGE=0): a pendência sai, o tell não
+CASE=n-off; round "$CASE"
+clock "$T0"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 720))
+echo : > "$FAKE/on-sleep-3"
+OUTE_WATCH_NUDGE=0 nwatch
+check "939 desligada: pendência sai"                      [ -n "$(pend_events)" ]
+check "939 desligada: nenhum tell"                         [ -z "$(tells)" ]
+
+# pergunta ao Bardi sem resposta sobre o item: sem pendência e sem cobrança
+CASE=n-pergunta; round "$CASE"
+clock "$T0"
+echo "$(date -u +%FT%TZ) pergunta #7: seguir com a opção 1? 1 sim 2 não" >> "$STATE/log"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 2000))
+echo : > "$FAKE/on-sleep-3"
+nwatch
+check "939 pergunta aberta: sem cobrança"                  [ -z "$(tells)" ]
+
+# tell recusado: só no log, sem ir à fila; tenta de novo depois de 5 min, não a cada passada
+CASE=n-recusa; round "$CASE"
+clock "$T0"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 720)); hook 3 $((T0 + 780)); hook 4 $((T0 + 1080))
+echo : > "$FAKE/on-sleep-5"
+FAKE_TELL_RC=1 nwatch
+check "939 recusa: o watch segue vivo (código 0)"          [ "$RC" -eq 0 ]
+check "939 recusa: 2 tentativas em 6 min (720 s e 1080 s), não 4" [ "$(tells | wc -l | tr -d ' ')" -eq 2 ]
+check "939 recusa: linha de recusa no log"                 grep -qF "[cobranca] #7 foo: tell de retomada recusado" <<<"$(cob_events)"
 
 guarda_check
 guarda_stop
