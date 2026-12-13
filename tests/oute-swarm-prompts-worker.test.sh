@@ -175,6 +175,7 @@ check "484: worker: a saída inteira vai no corpo, na seção ## Regressão dos 
 check "484: worker: saída 3 = trava de cota; sem pedido do Bardi não sobe o limite e declara no ## Falta" grep -qF 'sem o pedido, não suba nem rode de outro jeito. Declare no `## Falta` do PR que a regressão não rodou' "$W"
 check "795: worker: o limite só sobe se o Bardi pediu na issue ou na rodada, só naquela execução, com o valor no PR" grep -qF 'Saída 3 é a trava de cota (`OUTE_REGRESSION_MAX_PCT`, padrão 60%): só suba o limite se o Bardi pediu na issue ou na rodada, só para aquela execução, e ponha o valor usado no `## Regressão dos agentes`;' "$W"
 check "484: worker: o merge sem a regressão fica para o Bardi (decisão do Bardi)" grep -qF 'o merge fica para o Bardi decidir (a auditoria recomenda `decisão do Bardi`)' "$W"
+check "910: worker: encerra pelo PID o processo em segundo plano que subiu, antes de PRONTO ou BLOQUEADO (#910)" grep -qF 'Antes de `PRONTO`/`BLOQUEADO`, encerre pelo PID guardado o que subiu (`kill <pid>`), nunca por nome nem de outra sessão' "$W"
 check "484: skill de auditoria: confere a saída da regressão e recomenda decisão do Bardi sem ela" bash -c 'grep -qF "**Regressão dos agentes (#484, #755).**" "$1" && grep -qF "a ação recomendada é \`decisão do Bardi\`" "$1" && grep -qF -- "- \`decisão do Bardi\`: PR de prompt" "$1"' _ "$A"
 check "484: skill de auditoria: a ação decisão do Bardi está no modelo do relatório" grep -qF 'perguntar ao autor | decisão do Bardi | não fazer merge' "$R"
 
