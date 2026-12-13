@@ -51,3 +51,6 @@ Todo o trabalho no oute-agent segue as 12 fases abaixo. Projeto solo: o Bardi oc
 - O label **`kaizen`** marca toda issue de lição, venha de rodada (§4.1 do swarm) ou de insight; o corpo diz a origem.
 - O kaizen por rodada continua primitivo e não depende das skills de `learn`/`iter`.
 - Opções descartadas: absorver ou substituir o kaizen pela skill de insights (acoplaria primitivo a addon); milestone ou label `ciclo` (mais um lugar para manter); ciclo por repo (multiplica gates, telemetria não separa por repo); label `licao` separado (o §4.1 teria de buscar dois labels, com release).
+
+## Adendo 2026-12-13 — gate de merge por padrão na rodada (#939, decisão do Bardi)
+O gate de `qa` → merge continua sendo do Bardi, mas numa rodada do swarm ele é dado **uma vez, no ok da triagem**: a autorização permanente de merge (#243) vem ligada por padrão e cobre cada PR que cumpre as condições de sempre (auditoria `merge como está`, CI verde com SonarCloud quando há projeto, sem conflito, head = auditado). O Bardi a desliga com uma opção da triagem. Não vem ligada quando o merge na `main` publica sozinho (deploy). Ação no host, release, deploy, auditoria que não é `merge como está` e achado de segurança seguem perguntados. Motivo: rodadas paradas à espera de "pode mergear" PR a PR (#939).
