@@ -3,7 +3,7 @@
 FROM ubuntu:24.04
 
 ARG TARGETARCH
-ARG NODE_MAJOR=22
+ARG NODE_MAJOR=26
 # bw >= 2026.9.0 pede Vaultwarden >= 1.37.4 (user-key-id, dani-garcia/vaultwarden#7693); o pin explícito fica (#7)
 ARG BW_CLI_VERSION=2026.9.1
 ARG OUTE_USER=oute
