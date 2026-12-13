@@ -144,8 +144,8 @@ RUN case "$TARGETARCH" in \
     && rm -rf /tmp/gh.tar.gz "/tmp/${d:?}"
 # aws cli v2 (o zip versionado; a AWS não publica sha256, o pin é o sha256 calculado sobre ele)
 ARG AWS_CLI_VERSION=2.43.7
-ARG AWS_CLI_SHA256_ARM64=PREENCHER
-ARG AWS_CLI_SHA256_AMD64=PREENCHER
+ARG AWS_CLI_SHA256_ARM64=823285d1dfb9ed0f1df8a5ac28591a58d574fbf4680df53d74452e9a44937557
+ARG AWS_CLI_SHA256_AMD64=392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7
 RUN case "$TARGETARCH" in \
       arm64) arch=aarch64; sum="$AWS_CLI_SHA256_ARM64" ;; \
       amd64) arch=x86_64; sum="$AWS_CLI_SHA256_AMD64" ;; \
@@ -157,9 +157,9 @@ RUN case "$TARGETARCH" in \
     && unzip -q /tmp/awscli.zip -d /tmp && /tmp/aws/install && rm -rf /tmp/aws /tmp/awscli.zip \
     && rm -rf /usr/local/aws-cli/v2/*/dist/awscli/examples
 # gcloud (o tarball versionado; sha256 calculado sobre ele)
-ARG GCLOUD_VERSION=PREENCHER
-ARG GCLOUD_SHA256_ARM64=PREENCHER
-ARG GCLOUD_SHA256_AMD64=PREENCHER
+ARG GCLOUD_VERSION=595.0.0
+ARG GCLOUD_SHA256_ARM64=3b18e6179c79ec5b29b8adc4b8b4084f80c2d59cdd2d438bcc3cd0f960808895
+ARG GCLOUD_SHA256_AMD64=74261a128caf8741c2b6aefff463cc452d2d39c0ece612b8d105a50526853134
 RUN case "$TARGETARCH" in \
       arm64) arch=arm; sum="$GCLOUD_SHA256_ARM64" ;; \
       amd64) arch=x86_64; sum="$GCLOUD_SHA256_AMD64" ;; \
