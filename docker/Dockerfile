@@ -5,7 +5,7 @@ FROM ubuntu:24.04
 ARG TARGETARCH
 ARG NODE_MAJOR=22
 # bw >= 2026.9.0 pede Vaultwarden >= 1.37.4 (user-key-id, dani-garcia/vaultwarden#7693); o pin explícito fica (#7)
-ARG BW_CLI_VERSION=2026.9.1
+ARG BW_CLI_VERSION=2026.11.2
 ARG OUTE_USER=oute
 # uid/gid próprios do container (lab#181): não coincidem com nenhum usuário do host (ubuntu=1001, oute-ops=992).
 # Fixo em todos os hosts -> a mesma imagem do ghcr serve no oute-server e no Mac (#3), sem rebuild por uid.
@@ -67,11 +67,11 @@ RUN --mount=type=cache,target=/root/.npm \
 #   partir desta cópia (`claude install`).
 # - CODEX_INSTALLER_SHA256: `digest` do asset install.sh da release rust-v<versão> do openai/codex. O oute-agents-install
 #   baixa esse instalador e confere antes de rodar.
-ARG CLAUDE_CODE_VERSION=2.1.310
-ARG CLAUDE_CODE_SHA256_ARM64=9c64d9a7442436b65fcd7cc02c1aa0051bb5a7041e7788576ed3b5f29c447d54
-ARG CLAUDE_CODE_SHA256_AMD64=b73676430af12f97316a798b8371f81d640f90a58bdcb8f3ce56a835bb47df56
-ARG CODEX_VERSION=0.164.0
-ARG CODEX_INSTALLER_SHA256=95d14ccaba915e52a3f0cc590638ca5ac510086ff6a23dc9ac9f77e957403a93
+ARG CLAUDE_CODE_VERSION=2.1.332
+ARG CLAUDE_CODE_SHA256_ARM64=50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59dade5d893acc0
+ARG CLAUDE_CODE_SHA256_AMD64=a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026
+ARG CODEX_VERSION=0.177.4
+ARG CODEX_INSTALLER_SHA256=a1b306ce2341477eb7d1394055936020e2e1e2889ef02381b2265b57b37b991d
 RUN --mount=type=cache,target=/root/.npm \
     npm install -g --prefix /opt/oute/agents --no-fund --no-audit \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
