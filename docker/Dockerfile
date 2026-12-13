@@ -42,24 +42,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash - \
     && apt-get install -y nodejs && rm -rf /var/lib/apt/lists/*
 
-# Binários de terceiros (#923): versão e sha256 fixos por arch, sem `curl | sh`. sha256 = `digest` do asset na release do
-# GitHub (herdr, rclone, gh, uv) ou calculado sobre o arquivo versionado do fornecedor (aws, gcloud: não publicam sha256).
-# Conferir e atualizar na release com `scripts/pins-check`.
-# uv (python tooling)
-ARG UV_VERSION=0.13.15
-ARG UV_SHA256_ARM64=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767
-ARG UV_SHA256_AMD64=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
-RUN case "$TARGETARCH" in \
-      arm64) arch=aarch64; sum="$UV_SHA256_ARM64" ;; \
-      amd64) arch=x86_64; sum="$UV_SHA256_AMD64" ;; \
-      *) echo "TARGETARCH sem sha256 do uv: $TARGETARCH" >&2; exit 1 ;; \
-    esac \
-    && curl -fsSL --proto '=https' -o /tmp/uv.tar.gz \
-         "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" \
-    && echo "$sum  /tmp/uv.tar.gz" | sha256sum -c - \
-    && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 "uv-${arch}-unknown-linux-gnu/uv" "uv-${arch}-unknown-linux-gnu/uvx" \
-    && rm -f /tmp/uv.tar.gz && uv --version
-
 # --- usuário -----------------------------------------------------------------
 RUN userdel -r ubuntu 2>/dev/null || true \
     && groupadd -g ${OUTE_UID} ${OUTE_USER} \
@@ -99,6 +81,24 @@ RUN --mount=type=cache,target=/root/.npm \
     && echo "$sum  /opt/oute/agents/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe" | sha256sum -c -
 
 # --- binários ----------------------------------------------------------------
+# Binários de terceiros (#923): versão e sha256 fixos por arch, sem `curl | sh`. sha256 = `digest` do asset na release do
+# GitHub (herdr, rclone, gh, uv) ou calculado sobre o arquivo versionado do fornecedor (aws, gcloud: não publicam sha256).
+# Conferir e atualizar na release com `scripts/pins-check`.
+# uv (python tooling)
+ARG UV_VERSION=0.13.15
+ARG UV_SHA256_ARM64=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767
+ARG UV_SHA256_AMD64=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+RUN case "$TARGETARCH" in \
+      arm64) arch=aarch64; sum="$UV_SHA256_ARM64" ;; \
+      amd64) arch=x86_64; sum="$UV_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do uv: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --proto '=https' -o /tmp/uv.tar.gz \
+         "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" \
+    && echo "$sum  /tmp/uv.tar.gz" | sha256sum -c - \
+    && d="uv-${arch}-unknown-linux-gnu" \
+    && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 "${d}/uv" "${d}/uvx" \
+    && rm -f /tmp/uv.tar.gz && uv --version
 # herdr (o binário da release que o herdr.dev/latest.json aponta)
 ARG HERDR_VERSION=0.9.5
 ARG HERDR_SHA256_ARM64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
