@@ -187,6 +187,29 @@ memory_run() {
   command -v ai-memory >/dev/null 2>&1 || { echo "oute: OUTE_MEMORY_RUN=1, mas o ai-memory não está no PATH; abrindo $a sem ai-memory run." >&2; return 0; }
   exec ai-memory run "$a" --no-autowire --executable "$real" -- "$@"
 }
+# Processo de fundo do Codex numa versão diferente da do codex (#931): o `codex` atualizado (por ele mesmo ou pelo
+# oute-agents-install) se conecta ao app-server-daemon que já estava rodando, da versão antiga, e a sessão cai na hora com
+# "Disconnected. No turn is running". Só avisa, com os PIDs: encerrar pode cortar outra sessão do Codex em andamento.
+# OUTE_CODEX_PS (teste): comando que lista "pid args" no lugar do `ps`.
+codex_daemon_check() {
+  local v line pid args dv pids="" dvs=""
+  [[ "$a" == codex ]] || return 0
+  while IFS= read -r line; do
+    read -r pid args <<<"$line"
+    [[ "$args" =~ app-server-daemon/releases/([0-9][0-9.]*)- ]] || continue
+    dv="${BASH_REMATCH[1]}"
+    pids="${pids:+$pids }$pid"
+    dvs="$dv"
+  done < <(${OUTE_CODEX_PS:-ps -eo pid=,args=} 2>/dev/null)
+  [[ -n "$pids" ]] || return 0
+  v="$("$real" --version 2>/dev/null | awk '{print $NF}')"
+  [[ -n "$v" && "$v" != "$dvs" ]] || return 0
+  printf 'oute: o processo de fundo do Codex está na %s e o codex na %s: a sessão pode cair com "Disconnected".\n' "$dvs" "$v" >&2
+  printf 'oute: sem outra sessão do Codex aberta, encerre-o com: kill %s\n' "$pids" >&2
+  return 0
+}
+codex_daemon_check
+
 memory_run "$@"
 
 [[ -n "${OUTE_NO_WORKTREE:-}" ]] && pass "$@"

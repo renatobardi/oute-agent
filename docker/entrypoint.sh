@@ -247,6 +247,19 @@ shell_env_rc() {
   return 0
 }
 
+# ---------------------------------------------------------------- 5c. shims na frente do PATH (#931)
+# O ~/.profile do Ubuntu carrega o ~/.bashrc e DEPOIS põe ~/.local/bin na frente: no shell de login (`oute ssh`,
+# `bash -l`) o claude/codex do home vinha antes do shim, sem worktree por sessão nem marca. A linha do agent-wrap vai no
+# fim dos dois arquivos (uma vez em cada; o home é volume e persiste entre containers).
+# tests/entrypoint-agent-wrap.test.sh extrai esta função e a roda num HOME temporário.
+agent_wrap_rc() {
+  local wrap="${OUTE_AGENT_WRAP:-/usr/local/lib/oute/agent-wrap.sh}" f
+  for f in "$HOME/.bashrc" "$HOME/.profile"; do
+    grep -qF "$wrap" "$f" 2>/dev/null || printf '\n%s\n' "[ -f $wrap ] && . $wrap" >> "$f"
+  done
+  return 0
+}
+
 # ---------------------------------------------------------------- run
 case "$MODE" in
   serve)
@@ -258,9 +271,8 @@ case "$MODE" in
     declare -px | grep -E '^declare -x (GH_|OUTE_|AI_MEMORY|GOOGLE_APP|AWS_|RCLONE_CONFIG_|OTEL_|CLAUDE_CODE_|SONAR_)' \
       > "$HOME/.oute_env"
     shell_env_rc
-    # claude/codex no checkout principal de um repo -> sessão numa worktree própria (oute-task); só shell interativo
-    grep -q 'agent-wrap.sh' "$HOME/.bashrc" 2>/dev/null \
-      || printf '\n%s\n' '[ -f /usr/local/lib/oute/agent-wrap.sh ] && . /usr/local/lib/oute/agent-wrap.sh' >> "$HOME/.bashrc"
+    # claude/codex no checkout principal de um repo -> sessão numa worktree própria (oute-task): shims na frente do PATH
+    agent_wrap_rc
 
     # oute-emit (#166, #167): reconcilia a inbox e reenvia o spool em segundo plano (a subida não espera)
     flush_spool </dev/null >/dev/null 2>&1 &
