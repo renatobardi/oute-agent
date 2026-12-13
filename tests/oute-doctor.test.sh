@@ -21,6 +21,8 @@ DOCTOR="$ROOT/docker/oute-doctor"
 SCHEME=http
 unset OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_LOGS_ENDPOINT CLAUDECODE CODEX_THREAD_ID
 export OTEL_RESOURCE_ATTRIBUTES="host.name=oute-teste,oute.instance=oute-agent"
+# o login do Claude (#931) vem de um dublê; fora da seção dele, sem o comando: o `claude` real da máquina nunca roda
+export OUTE_DOCTOR_CLAUDE="$TMP/sem-claude"
 
 # ---------------------------------------------------------------- o servidor falso do ai-memory
 # $MEM/captured.json = {"<workspace>/<projeto>": {"<agente>": sessões}}; $MEM/mode = ok | 500 | lixo | espera | semlista;
@@ -270,6 +272,42 @@ check "hooks.json que não se lê: indeterminado"            hk '.status == "ind
 H="$TMP/h7b"; mkdir -p "$H"
 doc "$H" --json --no-emit --no-save
 check "sem ~/.codex: sem veredito e sem aviso (rc 0)"      bash -c '[ "$1" -eq 0 ] && jq -e ".codex_hooks | .status == null and .untrusted == null" <<<"$2" >/dev/null' _ "$RC" "$OUT"
+
+# ---------------------------------------------------------------- 7b. login do Claude (#931)
+# dublê do `claude`: grava os argumentos em $F_CLAUDE_ARGS; $F_CLAUDE_MODE = in | out | lixo | espera
+CL="$TMP/claude-stub"
+cat > "$CL" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >> "$F_CLAUDE_ARGS"
+case "$F_CLAUDE_MODE" in
+  in)     echo '{"loggedIn": true, "authMethod": "claude.ai", "email": "conta@exemplo.invalid"}' ;;
+  out)    echo '{"loggedIn": false, "authMethod": "none"}'; exit 1 ;;
+  lixo)   echo 'nada aqui' ;;
+  espera) exec sleep 5 ;;
+esac
+SH
+chmod +x "$CL"
+export F_CLAUDE_ARGS="$TMP/claude.args"
+H="$TMP/h7c"; mkdir -p "$H"; codex_hooks "$H"; captured '{}'
+cdoc() { local m="$1"; shift; OUT="$(F_CLAUDE_MODE="$m" OUTE_DOCTOR_CLAUDE="$CL" OUTE_DOCTOR_CLAUDE_TIMEOUT=1 HOME="$H" AI_MEMORY_SERVER_URL="$MEM_URL" OUTE_DOCTOR_HTTP_TIMEOUT=2 "$DOCTOR" "$@" 2>&1)"; RC=$?; return 0; }
+ca() { local filter="$1"; jq -e ".claude_auth | $filter" <<<"$OUT" >/dev/null; return $?; }
+cdoc in --json --no-emit --no-save
+check "claude com login: ok, rc 0"                         bash -c '[ "$1" -eq 0 ] && jq -e ".claude_auth | .status == \"ok\" and .logged_in == true" <<<"$2" >/dev/null' _ "$RC" "$OUT"
+check "roda só claude auth status"                         grep -qx 'auth status' "$F_CLAUDE_ARGS"
+check "nada da conta vai ao relatório"                     hasnt_str 'conta@exemplo.invalid'
+cdoc out --json --no-emit --no-save
+check "claude sem login: aviso, rc 1"                      bash -c '[ "$1" -eq 1 ] && jq -e ".warnings == true" <<<"$2" >/dev/null' _ "$RC" "$OUT"
+check "claude sem login: diz o que rodar"                  ca '.status == "aviso" and .logged_in == false and (.note | test("claude auth login"))'
+cdoc out --no-emit --no-save
+check "texto: a linha do login do claude"                  has '✗ claude login: Claude sem login'
+cdoc in --no-emit --no-save
+check "texto: login ok"                                    has_line '  ✓ claude login: ok'
+cdoc lixo --json --no-emit --no-save
+check "saída sem loggedIn: indeterminado, rc 1"            bash -c '[ "$1" -eq 1 ] && jq -e ".claude_auth | .status == \"indeterminado\" and .logged_in == null" <<<"$2" >/dev/null' _ "$RC" "$OUT"
+cdoc espera --json --no-emit --no-save
+check "claude que não responde: indeterminado pelo prazo"  ca '.status == "indeterminado" and (.note | test("sem resposta"))'
+doc "$H" --json --no-emit --no-save
+check "sem o comando claude: sem veredito e sem aviso (rc 0)" bash -c '[ "$1" -eq 0 ] && jq -e ".claude_auth | .status == null and .note == \"sem o comando claude\"" <<<"$2" >/dev/null' _ "$RC" "$OUT"
 
 # ---------------------------------------------------------------- 8. métricas (oute-emit doctor)
 BIN="$TMP/bin"; mkdir -p "$BIN"; ln -s "$ROOT/docker/oute-emit" "$BIN/oute-emit"

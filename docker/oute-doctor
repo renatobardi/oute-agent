@@ -19,14 +19,16 @@ projeto local diferente). Aqui a conta é do container inteiro, por agente (clau
 - **Codex, hooks**: todo hook do ai-memory no `~/.codex/hooks.json` precisa de uma entrada `[hooks.state."<arquivo>:<evento>:<i>:<j>"]`
   com `trusted_hash` no `~/.codex/config.toml`; sem ela o Codex não roda o hook e a sessão não é capturada. Confere a
   presença da entrada, não o valor do hash (a conta do hash é do Codex).
+- **Claude, login** (#931): roda `claude auth status` (só leitura) e avisa com `loggedIn: false`; sem login a TUI do
+  Claude fecha sem dizer nada. Da saída só se lê o `loggedIn` (nada da conta vai ao relatório).
 
 Padrões: `--since-days 7` (OUTE_DOCTOR_SINCE_DAYS), `--max-missing-pct 20` (OUTE_DOCTOR_MAX_MISSING_PCT), `--min-sessions 5`
 (OUTE_DOCTOR_MIN_SESSIONS). Só lê o home dos agentes e o servidor; só escreve em `~/.oute/doctor/` (`--no-save` nem isso).
 No fim grava `~/.oute/doctor/last.json` e chama `oute-emit doctor`, que manda as métricas `oute.memory.capture.*`
 (ADR-04; `--no-emit` não chama). Não recupera sessão perdida e não muda nada no ai-memory.
 
-Saída: 0 = nenhum aviso; 1 = algum aviso (sem captura acima do limite, hook sem `trusted_hash`, ou servidor sem
-resposta: `indeterminado`); 2 = uso.
+Saída: 0 = nenhum aviso; 1 = algum aviso (sem captura acima do limite, hook sem `trusted_hash`, Claude sem login, ou
+servidor ou `claude auth status` sem resposta: `indeterminado`); 2 = uso.
 """
 import argparse
 import glob
@@ -49,6 +51,7 @@ LAST = os.path.join(STATE, "last.json")
 DAY = 86400
 HISTORY_KEEP_DAYS = 90  # o histórico guarda pelo menos isto, para uma janela maior numa execução seguinte
 HTTP_TIMEOUT = float(os.environ.get("OUTE_DOCTOR_HTTP_TIMEOUT") or 5)  # a variável só existe para os testes
+CLAUDE_TIMEOUT = float(os.environ.get("OUTE_DOCTOR_CLAUDE_TIMEOUT") or 20)  # idem
 # agente do oute (`oute.agent`) -> nome dele no servidor do ai-memory
 AGENTS = {"claude": "claude-code", "codex": "codex"}
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -221,6 +224,39 @@ def check_codex_hooks():
     return out
 
 
+def check_claude_auth():
+    """login do Claude Code por `claude auth status` (#931). `status`: ok, aviso (loggedIn false), indeterminado (sem
+    resposta ou saída que não se lê) ou None (sem o comando claude). OUTE_DOCTOR_CLAUDE troca o comando (testes)"""
+    out = {"status": None, "logged_in": None, "note": None}
+    claude = os.environ.get("OUTE_DOCTOR_CLAUDE") or shutil.which("claude")
+    if not claude or not os.access(claude, os.X_OK):
+        out["note"] = "sem o comando claude"
+        return out
+    env = dict(os.environ, OUTE_NO_WORKTREE="1")  # o shim passa subcomando direto; isto só garante
+    try:
+        r = subprocess.run([claude, "auth", "status"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=CLAUDE_TIMEOUT, check=False, env=env)
+    except subprocess.TimeoutExpired:
+        out.update(status=UNKNOWN, note=f"claude auth status sem resposta em {CLAUDE_TIMEOUT:g}s")
+        return out
+    except OSError as e:
+        out.update(status=UNKNOWN, note=f"claude auth status não rodou ({type(e).__name__})")
+        return out
+    try:
+        logged = json.loads(r.stdout).get("loggedIn")
+    except (ValueError, AttributeError):
+        logged = None
+    if not isinstance(logged, bool):
+        out.update(status=UNKNOWN, note=f"claude auth status sem loggedIn na saída (rc {r.returncode})")
+        return out
+    out["logged_in"] = logged
+    if logged:
+        out["status"] = OK
+    else:
+        out.update(status=WARN, note="Claude sem login: a TUI fecha sem aviso; rode claude auth login")
+    return out
+
+
 def save(seen_by_agent, rows, history, now, since_days):
     """grava os ids vistos e acrescenta uma linha por agente com total lido; do histórico fica o que tem até
     HISTORY_KEEP_DAYS (ou duas janelas, se for mais) e a última linha de cada agente"""
@@ -273,6 +309,13 @@ def render(report):
         lines.append(f"  {marks[h['status']]} codex  hooks: {h['note']}")
     else:
         lines.append(f"  · codex  hooks: {h['note']}")
+    c = report["claude_auth"]
+    if c["status"] == OK:
+        lines.append("  ✓ claude login: ok")
+    elif c["status"] in (WARN, UNKNOWN):
+        lines.append(f"  {marks[c['status']]} claude login: {c['note']}")
+    else:
+        lines.append(f"  · claude login: {c['note']}")
     lines.append("Resultado: " + ("algum aviso acima." if report["warnings"] else "nenhum aviso."))
     return "\n".join(lines)
 
@@ -318,10 +361,12 @@ def main(argv):
         rows.append(row)
         seen_by_agent[agent] = seen
     hooks = check_codex_hooks()
+    auth = check_claude_auth()
     report = {"at": now, "server": server_url(), "since_days": opts.since_days,
               "max_missing_pct": opts.max_missing_pct, "min_sessions": opts.min_sessions,
-              "agents": rows, "codex_hooks": hooks,
-              "warnings": any(r["status"] in (WARN, UNKNOWN) for r in rows) or hooks["status"] in (WARN, UNKNOWN)}
+              "agents": rows, "codex_hooks": hooks, "claude_auth": auth,
+              "warnings": any(r["status"] in (WARN, UNKNOWN) for r in rows)
+              or any(x["status"] in (WARN, UNKNOWN) for x in (hooks, auth))}
     if not opts.no_save:
         try:
             save(seen_by_agent, rows, history, now, opts.since_days)
