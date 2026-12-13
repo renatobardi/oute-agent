@@ -24,7 +24,7 @@ Lido sob demanda (#753): o `AGENTS.md` traz só as regras e aponta para cá. Aqu
   - `oute-swarm pr-comment <pr> --body-file` (#829: confere as referências com o `oute-refcheck` e só então comenta o PR com `gh pr comment`; saída 1 não comenta; `tests/oute-swarm-pr-comment.test.sh`);
   - `herdr-plugins/oute.rodada/` (protótipo, #722: plugin herdr que escreve no sidebar o estado da rodada, a cota e o custo do dia como tokens `$oute_*` de pane e de workspace, com TTL. O `oute-rodada-sync` lê o disco da rodada (`watch.state`), o `oute-quota --json` e o `GET /v1/tray` do agent-studio, sem chamar LLM; o entrypoint liga com `herdr plugin link`; telemetria `oute-emit sidebar` → `oute.herdr.sidebar.sync`. Testes: `tests/herdr-plugin-rodada.test.sh`, `tests/oute-emit.test.sh` (seção 10b) e `tests/entrypoint-config.test.sh` (seção 9))
   - `comandos.md` (guia do `oute help`) + `oute-container`,
-  - `agent-wrap.sh`,
+  - `agent-wrap.sh` (posto no fim do `.bashrc` e do `.profile` pela `agent_wrap_rc` do entrypoint, #931; `tests/entrypoint-agent-wrap.test.sh`; o aviso do shim sobre o processo de fundo do Codex em outra versão, `codex_daemon_check`, em `tests/oute-agent-shim-codex-daemon.test.sh`),
   - `agent-notes.md`,
   - `codex_config.py`.
 - `docker/agent-studio/`:
