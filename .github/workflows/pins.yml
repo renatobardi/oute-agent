@@ -1,0 +1,68 @@
+# Pins atrasados (#923): roda o scripts/pins-check toda segunda e mantém UMA issue aberta enquanto houver pin atrasado
+# (ou fonte sem resposta). Pin adiado de propósito fica em config/pins-adiados e não abre issue. Tudo em dia: comenta
+# e fecha a issue. Sem Docker e sem segredo além do token do próprio workflow (leitura do repo + issues).
+name: pins
+
+on:
+  schedule:
+    - cron: "17 11 * * 1"   # segunda, 08:17 em São Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: pins
+  cancel-in-progress: false
+
+jobs:
+  pins-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: pins × estável
+        env:
+          PINS_GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          out="$(bash scripts/pins-check 2>&1)"; rc=$?
+          set -e
+          printf '%s\n' "$out"
+          { echo '### pins-check'; echo; echo '```'; printf '%s\n' "$out"; echo '```'; echo; echo "saída: $rc"; } >> "$GITHUB_STEP_SUMMARY"
+
+          title="pins atrasados (pins-check)"
+          n="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+                 --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number" | head -n1)"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          if [[ "$rc" -eq 0 ]]; then
+            if [[ -n "$n" ]]; then
+              jq -n --arg b "Tudo na estável (ou adiado) em $run_url. Fechando." '{body: $b}' \
+                | gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/comments" --input - >/dev/null
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=closed -f state_reason=completed >/dev/null
+            fi
+            exit 0
+          fi
+
+          if [[ "$rc" -eq 1 ]]; then
+            what="Há pin atrasado."
+          else
+            what="O pins-check não conseguiu consultar alguma fonte (saída $rc)."
+          fi
+          body="$(printf '%s Rodada: %s\n\n```\n%s\n```\n\nAtualizar: PR que muda o pin (e o sha256), ou, se for adiar de propósito, uma linha em `config/pins-adiados` com a issue. Release: `oute-aidlc-ship-release` passo 6.' \
+                  "$what" "$run_url" "$out")"
+          if [[ -n "$n" ]]; then
+            jq -n --arg b "$body" '{body: $b}' | gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$n/comments" --input - >/dev/null
+          else
+            jq -n --arg t "$title" --arg b "$body" '{title: $t, body: $b, labels: ["infra"]}' \
+              | gh api -X POST "repos/$GITHUB_REPOSITORY/issues" --input - >/dev/null
+          fi
+          # atrasado é aviso (a issue é o sinal); fonte sem resposta deixa a rodada vermelha
+          [[ "$rc" -eq 1 ]] && exit 0
+          exit "$rc"
