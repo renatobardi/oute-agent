@@ -1037,10 +1037,10 @@ fi
 # assinatura na marca, na conversa e no evento; a chave (gerada na hora) nunca aparece em argv, tela, marca nem evento
 rcv_stop; rcv_start "$TMP/r13"
 ZKEY="zai-$(python3 -c "$TOKEN_PY")"
-ZTABLE="$ROOT/config/select/models.toml"   # a tabela de verdade: build abre na zai (cadeia zai → claude → codex)
+ZTABLE="$ROOT/tests/lib/select-table-execucao-zai.toml"   # a tabela de antes da #939: build abre na zai (cadeia zai → claude → codex)
 ZSET='{"permissions":{"deny":["Read(**/*.png)","Read(**/*.jpg)","Read(**/*.jpeg)","Read(**/*.gif)","Read(**/*.webp)","Read(**/*.bmp)"]}}'
 ZURL="https://api.z.ai/api/anthropic"
-tz() { OUTE_ZAI_API_KEY="$ZKEY" OUTE_SELECT_TABLE="$ZTABLE" t "$@"; return $?; }          # com a chave, tabela de verdade
+tz() { OUTE_ZAI_API_KEY="$ZKEY" OUTE_SELECT_TABLE="$ZTABLE" t "$@"; return $?; }          # com a chave, tabela com a zai na frente
 tn() { OUTE_SELECT_TABLE="$ZTABLE" t "$@"; return $?; }                                     # sem a chave
 zvars() {   # <agente>: as sete variáveis da zai que o agente recebeu, uma por linha (nome=valor)
   local agent="$1"

@@ -219,9 +219,14 @@ OUT="$("$SEL" --repo "$TMP/repo" --issue 10 --agent codex 2>/dev/null)"
 check "sem --json: uma linha para ler"                  [ "$OUT" == "fase build · origem manual · assinatura codex · agente codex · modelo gpt-6.1-sol · esforço high · motivo: --agent codex (label aidlc:build da issue #10)" ]
 check "--help: uso, código 0"                           bash -c '"$1" --help | grep -q "^oute-select — seletor de modelo"' _ "$SEL"
 check "--help: --subscription, a cadeia por linha e a diferença de agente" bash -c '"$1" --help | grep -qF -e "--subscription <nome>" && "$1" --help | grep -qF "chain" && "$1" --help | grep -qF "ssinatura × agente"' _ "$SEL"
-# a tabela do repo (com a zai e a chain) é válida para o seletor: sem aviso de tabela inválida, e o campo subscription sai
+# a tabela do repo (com a zai e a chain) é válida para o seletor: sem aviso de tabela inválida, e o campo subscription sai.
+# Execução abre no claude em Sonnet (#939)
 OUTE_SELECT_TABLE="$REPO_TABLE" sel --phase build
-check "tabela do repo: válida (sem aviso) e com subscription" bash -c '[ -z "$1" ] && jq -e ".subscription == \"zai\" and .agent == \"claude\"" <<<"$2" >/dev/null' _ "$ERR" "$OUT"
+check "tabela do repo: válida (sem aviso) e com subscription" bash -c '[ -z "$1" ] && jq -e ".subscription == \"claude\" and .agent == \"claude\" and .model == \"claude-sonnet-5-5\"" <<<"$2" >/dev/null' _ "$ERR" "$OUT"
+for f in ship ops ctx; do
+  OUTE_SELECT_TABLE="$REPO_TABLE" sel --phase "$f"
+  check "tabela do repo: $f abre no claude em Sonnet (#939)" jqe '.subscription == "claude" and .model == "claude-sonnet-5-5"' <<<"$OUT"
+done
 
 # ---------------------------------------------------------------- 10. tabela no agent: mount só leitura e imagem
 check "compose: config/select montado só leitura no agent" grep -qxF '      - ./config/select:/opt/oute/select:ro' "$ROOT/docker/compose.yaml"

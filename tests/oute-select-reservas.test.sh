@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 . "$ROOT/tests/lib/check.sh"
 command -v jq >/dev/null && command -v python3 >/dev/null || die "precisa de jq e python3"
-SEL="${OUTE_SELECT_BIN:-$ROOT/docker/oute-select}"; REPO_TABLE="$ROOT/tests/lib/select-table-sem-zai.toml"; ZAI_TABLE="$ROOT/config/select/models.toml"
+SEL="${OUTE_SELECT_BIN:-$ROOT/docker/oute-select}"; REPO_TABLE="$ROOT/tests/lib/select-table-sem-zai.toml"; ZAI_TABLE="$ROOT/tests/lib/select-table-execucao-zai.toml"
 [[ -x "$SEL" ]] || die "oute-select ausente ou sem +x: $SEL"
 
 BIN="$TMP/bin"; FAKE="$TMP/fake"; mkdir -p "$BIN" "$FAKE" "$TMP/repo"

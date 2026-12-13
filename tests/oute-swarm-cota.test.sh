@@ -16,7 +16,7 @@ guarda_start "$TMP/guarda"
 rcv_stop   # sem receptor neste arquivo: porta fechada, nenhum evento alcança o coletor (a guarda, sem receptor, não vê nada, #815)
 . "$ROOT/tests/lib/swarm.sh"
 
-TABLE="$ROOT/config/select/models.toml"
+TABLE="$ROOT/tests/lib/select-table-execucao-zai.toml"   # a cadeia zai → claude → codex de antes da #939
 export OUTE_SELECT_TABLE="$TABLE"
 ZRESET="2026-10-13T00:00:00Z"
 

@@ -37,7 +37,7 @@ check "spawn: oute.agent = dispatcher, origem"         jq -e '.attrs["oute.agent
 check "spawn: corpo = prompt da sessão"                  jq -e '.body | startswith("faça a issue 8\n\n")' <<<"$e" >/dev/null
 # a assinatura da sessão (#678): a zai (tabela real) leva `oute.swarm.session.subscription`; a sessão do --agent codex acima, o codex
 labels 9 aidlc:build
-OUTE_SELECT_TABLE="$ROOT/config/select/models.toml" sw spawn 9-zai "faça a issue 9"
+OUTE_SELECT_TABLE="$ROOT/tests/lib/select-table-execucao-zai.toml" sw spawn 9-zai "faça a issue 9"
 e9="$(ev '.name == "oute.swarm.session.spawned" and .attrs["oute.swarm.session"] == "9-zai"')"
 check "spawn zai: evento com a assinatura zai e o agente claude" jq -e '.attrs["oute.swarm.session.subscription"] == "zai" and .attrs["oute.swarm.session.agent"] == "claude"' <<<"$e9" >/dev/null
 check "spawn com --agent codex: assinatura codex no evento" jq -e '.attrs["oute.swarm.session.subscription"] == "codex"' <<<"$e" >/dev/null

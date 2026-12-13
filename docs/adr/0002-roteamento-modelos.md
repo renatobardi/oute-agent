@@ -265,3 +265,8 @@ Vigorou para clientes OpenAI-compatible (na prática, só o Pi); Claude Code e C
 
   O `auto` saiu ~33× mais caro com a mesma qualidade percebida: escolhe pelo uso da comunidade, não por custo. Qualidade em tarefas reais nunca foi avaliada.
 - Decisão do Bardi: ficou o Jev. O tema acabou com a saída do OpenRouter.
+
+### Adendo 2026-12-13 — a execução volta ao `claude` em Sonnet (decisão do Bardi, #939)
+**Decisão:** nas linhas de execução (`build` `ship`, `ops` `ctx`) e nas exceções `kaizen` e `docs`, a cadeia passa a `claude` → `zai` → `codex` e a coluna `claude` volta a `claude-sonnet-5-5`. Isso substitui o padrão `zai` na frente (adendo de 2026-10-06) e o Haiku na reserva (adendo de 2026-10-11, #734) nessas linhas. A `zai` (`glm-5.3`) e o `codex` seguem como reservas. O `claude-haiku-5-5` sai da tabela; só abre com `--model` explícito.
+**Por quê:** a rodada ficou lenta e parava mais. As sessões de execução em `glm-5.3` e Haiku reprovavam mais na auditoria e travavam mais em pergunta; a troca para Sonnet só vinha depois de duas reprovações. O Bardi aceitou voltar ao gasto de antes da economia de outubro.
+**Consequências:** mais custo de assinatura no `claude` por rodada. A trava semanal (95%) e a reserva por cota seguem valendo. Os testes da cadeia com a `zai` na frente usam a cópia da tabela antiga, `tests/lib/select-table-execucao-zai.toml`. Mudança em `config/select/models.toml`, sem release.
