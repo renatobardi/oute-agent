@@ -29,9 +29,9 @@ pm() {
 # prv <pr> <estado> <head> <mergeable> <checks json> [mergeStateStatus]: o `gh pr view` falso do PR
 # (mergeStateStatus padrão CLEAN = PR em dia com a base, #880)
 prv() {
-  local pr="$1" estado="$2" cabeca="$3" mergeavel="$4" checks="$5" mss="${6:-CLEAN}"
-  jq -n --arg s "$estado" --arg h "$cabeca" --arg m "$mergeavel" --arg st "$mss" --argjson c "$checks" \
-    '{state: $s, headRefOid: $h, baseRefName: "main", mergeable: $m, mergeStateStatus: $st, statusCheckRollup: $c}' > "$FAKE/prview-$pr.json"
+  local pr="$1" estado="$2" cabeca="$3" mergeavel="$4" checks="$5" mss="${6:-CLEAN}" rascunho="${7:-false}"
+  jq -n --arg s "$estado" --arg h "$cabeca" --arg m "$mergeavel" --arg st "$mss" --argjson c "$checks" --argjson d "$rascunho" \
+    '{state: $s, headRefOid: $h, baseRefName: "main", mergeable: $m, mergeStateStatus: $st, isDraft: $d, statusCheckRollup: $c}' > "$FAKE/prview-$pr.json"
   return 0
 }
 # rcout <código> <texto>: o código de saída do último `sw` e o texto na saída (rcerr: no stderr), sem regex
@@ -187,6 +187,24 @@ sw premerge --head "$HEAD1" --base "$BASE"
 check "sem PR: erro de uso"                              [ "$RC" -eq 1 ]
 sw premerge 12 --head "$HEAD1" --base "$BASE" --nada
 check "opção desconhecida: código 1"                     rcerr 1 "opção desconhecida: --nada"
+
+# 8. PR em rascunho (#907): 8, mesmo com tudo verde; o gh pr merge recusaria com "is still a draft"
+CASE=rascunho; pm "$CASE"; prv 12 OPEN "$HEAD1" MERGEABLE "$GREEN" CLEAN true
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "rascunho com tudo verde: código 8, não 0"         rcout 8 "premerge #12: recusado, PR em rascunho"
+check "rascunho: uma linha só, sem a linha de ok"        bash -c '[ "$(wc -l <<<"$1")" -eq 1 ] && ! grep -qF "premerge #12: ok" <<<"$1"' _ "$OUT"
+prv 12 OPEN "$HEAD1" MERGEABLE "$GREEN" CLEAN false
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "mesmo PR tirado do rascunho: código 0"            [ "$RC" -eq 0 ]
+CASE=rascunho-sem-sonar; pm "$CASE"; echo absent > "$FAKE/sonar-project"
+prv 12 OPEN "$HEAD1" MERGEABLE "$NOSONAR" CLEAN true
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "rascunho sem projeto no SonarCloud: código 8, não 0" rcout 8 "PR em rascunho"
+check "rascunho sem projeto: o oute-sonar nem é consultado antes do rascunho" [ ! -s "$FAKE/sonar.log" ]
+rm -f "${FAKE:?}/sonar-project"
+CASE=rascunho-ci-vermelho; pm "$CASE"; prv 12 OPEN "$HEAD1" MERGEABLE '[{"name":"test","conclusion":"FAILURE"}]' CLEAN true
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "rascunho com CI vermelho: 8 (a recusa de rascunho vem antes do CI)" rcout 8 "PR em rascunho"
 
 guarda_check
 guarda_stop
