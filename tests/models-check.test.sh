@@ -188,7 +188,16 @@ check "id em linha própria no mesmo binário: ok"         has_line "ok $OPUS (c
 table -e "s/$HAIKU/claude-haiku-5/"
 OUTE_MODELS_CLAUDE_BIN="$TMP/claude-colado" mc --table "$TMP/table.toml"
 check "começo de id colado a outro: FALTA no Claude"     has_line "FALTA claude-haiku-5 (claude)"
-# e o id seguido de dígito, ou de .dígito / -dígito, é começo de um id mais longo: FALTA
+# e o id seguido de dígito, ou de -, . ou _ com letra ou dígito, é começo de um id mais longo: FALTA
+# (#914: o sufixo em letras, claude-haiku-5-5-fast, também é id mais longo)
+printf 'x="%s-fast";\ny="%s_b";\nz="%s.a";\n' "$HAIKU5" "$HAIKU5" "$HAIKU5" > "$TMP/claude-sufixo-letra"
+table -e "s/$HAIKU/$HAIKU5/"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-sufixo-letra" mc --table "$TMP/table.toml"
+check "id seguido de -, _ ou . com letra: FALTA no Claude" has_line "FALTA $HAIKU5 (claude)"
+# o id colado direto a letra (sem separador) continua ok: é o caso do binário do claude
+printf 'x="%sclaude-sonnet";\n' "$HAIKU5" > "$TMP/claude-colado-letra"
+OUTE_MODELS_CLAUDE_BIN="$TMP/claude-colado-letra" mc --table "$TMP/table.toml"
+check "id colado direto a letra (sem separador): ok"     has_line "ok $HAIKU5 (claude)"
 printf 'x="%s0";\ny="%s.1";\n' "$HAIKU5" "$HAIKU5" > "$TMP/claude-mais-longo"
 table -e "s/$HAIKU/$HAIKU5/"
 OUTE_MODELS_CLAUDE_BIN="$TMP/claude-mais-longo" mc --table "$TMP/table.toml"
