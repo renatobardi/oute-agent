@@ -299,9 +299,10 @@ Regra: uma sessão de agente = uma worktree + um branch. O checkout principal
                                     OUTE_DOCTOR_MIN_SESSIONS.
   Codex: avisa também quando um hook do ai-memory do ~/.codex/hooks.json não tem a entrada `trusted_hash` no
   ~/.codex/config.toml (o Codex não roda hook sem ela). Confere a presença da entrada, não o valor do hash.
+  Claude (#931): roda `claude auth status` e avisa "Claude sem login" com loggedIn false (a TUI fecha sem aviso).
   Manda as métricas oute.memory.capture.* pelo oute-emit (--no-emit não manda); o agent-studio liga os alertas
   `memory_capture` e `memory_hooks_untrusted`. --no-save não grava nada (nem a linha da comparação seguinte).
-  Não recupera sessão perdida nem muda o ai-memory. Saída: 0 nenhum aviso, 1 algum aviso (ou servidor sem resposta), 2 uso.
+  Não recupera sessão perdida nem muda o ai-memory. Saída: 0 nenhum aviso, 1 algum aviso (ou servidor/claude sem resposta), 2 uso.
 
 ## CONTAINER — eventos operacionais (oute-emit, ADR-04)
   Rodadas do swarm, pedidos do canal e sessões do oute-task vão como logs OTel (oute.swarm.*,
