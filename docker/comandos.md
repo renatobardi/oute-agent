@@ -131,7 +131,7 @@ Regra: uma sessão de agente = uma worktree + um branch. O checkout principal
                                     partir da reserva; codex pelo install.sh da versão fixa, conferido por sha256);
                                     a subida já roda em segundo plano (log: ~/.oute/agents-install.log).
                                     Sem ele, vale a cópia de reserva da imagem (/opt/oute/agents). Update: claude
-                                    automático, `codex update`. O Pi saiu do stack (#217): `pi` só avisa
+                                    automático, `codex update`. Pi (#919): só uso manual, só a cópia da imagem
 
 ## CONTAINER — rodada paralela (oute-swarm)
   oute-swarm <repo> [--max N] [--label L] [--agent claude|codex]

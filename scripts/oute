@@ -64,7 +64,8 @@ SERVICES_FOLDER="${OUTE_VAULT_SERVICES_FOLDER:-oute-services}"
 # AGENT_STUDIO_MARK_TOKEN (#510) é a credencial de marcação das ações da página da rodada: só o agent-studio a recebe (o `agent`
 # tem a de leitura e alcança o studio pela rede docker; se a marcação aceitasse a leitura, aceitaria o agente).
 # AGENT_STUDIO_JEV_KEY (#749) é a chave da TypeSafe com que o agent-studio chama o Jev (fase da conversa): só ele a recebe.
-SERVICE_SECRET_NAMES="AGENT_STUDIO_SURREAL_PASS AGENT_STUDIO_INGEST_TOKEN AGENT_STUDIO_TOKEN OPENROUTER_MEMORY_API_KEY AGENT_STUDIO_MARK_TOKEN AGENT_STUDIO_JEV_KEY"
+# OPENROUTER_PI_API_KEY (#919) é a chave do llm-proxy-pi, o LLM do Pi: só o proxy a recebe, nunca o agent.
+SERVICE_SECRET_NAMES="AGENT_STUDIO_SURREAL_PASS AGENT_STUDIO_INGEST_TOKEN AGENT_STUDIO_TOKEN OPENROUTER_MEMORY_API_KEY AGENT_STUDIO_MARK_TOKEN AGENT_STUDIO_JEV_KEY OPENROUTER_PI_API_KEY"
 
 # fallback de quem precisa de um segredo e não o tem no ambiente: só o agent.env, nunca o vault
 load_agent_env() {
@@ -298,6 +299,23 @@ llm_proxy_up() {
   export OPENROUTER_MEMORY_API_KEY
   COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}$LLM_PROXY_PROFILE"
   export COMPOSE_PROFILES
+}
+
+# --- LLM do Pi (#919, ADR-02 adendo): o serviço llm-proxy-pi do compose (profile llm-proxy-pi), o mesmo oute-llm-proxy
+# com a chave do Pi (OPENROUTER_PI_API_KEY, item openrouter-pi da pasta oute-services do vault) e consumo com
+# oute.agent=pi. Sem a chave, o Pi fica sem modelo (o resto sobe) e a nota diz como ligar. Nunca bloqueia a subida.
+LLM_PROXY_PI_PROFILE=llm-proxy-pi
+llm_proxy_pi_up() {
+  if [[ -z "${OPENROUTER_PI_API_KEY:-}" ]]; then
+    echo "nota: OPENROUTER_PI_API_KEY não está em $SERVICES_ENV_FILE (item openrouter-pi da pasta" \
+      "$SERVICES_FOLDER do vault): o llm-proxy-pi não sobe e o Pi fica sem modelo" >&2
+    unset OPENROUTER_PI_API_KEY
+    return 0
+  fi
+  export OPENROUTER_PI_API_KEY
+  COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}$LLM_PROXY_PI_PROFILE"
+  export COMPOSE_PROFILES
+  return 0
 }
 
 # --- restos do roteador de modelos, que saiu do stack na #218 (ADR-02, Histórico). Chamado em todo `up` e `down`;
@@ -1987,7 +2005,7 @@ case "${1:-}" in
   up)
     refresh=0; up_args=()
     for a in "${@:2}"; do if [[ "$a" == --refresh-secrets ]]; then refresh=1; else up_args+=("$a"); fi; done
-    host_secrets "$refresh"; agent_studio_up; llm_proxy_up; ensure_dirs; mount_shared
+    host_secrets "$refresh"; agent_studio_up; llm_proxy_up; llm_proxy_pi_up; ensure_dirs; mount_shared
     legacy_cleanup
     ensure_image
     queue_reserve_check
@@ -1997,11 +2015,11 @@ case "${1:-}" in
     docker image prune -f >/dev/null 2>&1 || true
     ;;
   # --profile: down/logs/status enxergam também o agent-studio e o llm-proxy, quando existem (no Mac não há nada dele)
-  down)    legacy_cleanup; "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" down "${@:2}"; umount_shared ;;
+  down)    legacy_cleanup; "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" down "${@:2}"; umount_shared ;;
   restart) "$0" down; "$0" up ;;
-  logs)    "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" logs --tail=100 "${@:2}" ;;
-  follow)  "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" logs -f "${@:2}" ;;
-  status)  "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" ps; queue_status_line ;;
+  logs)    "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" logs --tail=100 "${@:2}" ;;
+  follow)  "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" logs -f "${@:2}" ;;
+  status)  "${COMPOSE[@]}" --profile "$STUDIO_PROFILE" --profile "$LLM_PROXY_PROFILE" --profile "$LLM_PROXY_PI_PROFILE" ps; queue_status_line ;;
   attach)  exec ssh -p "$SSH_PORT" -t "oute@$SSH_HOST" 'herdr attach 2>/dev/null || herdr' ;;
   ssh)     # com comando: -t quando há terminal (CLIs em modo headless podem ler stdin se não for TTY e ficar esperando EOF)
            # o ssh junta os argumentos com espaço, como linha de shell: a linha vai inteira, citada, ao bash -lc

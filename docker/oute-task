@@ -595,10 +595,10 @@ cmd_open() {
   # rodado de dentro da sessão não herdar o agente e o modelo do worker
   SEL_FILE="${OUTE_SELECT_FILE:-}"; unset OUTE_SELECT_FILE
   # antes de criar a worktree: agente fora do stack não deixa sessão vazia para trás
+  # pi (#919): só uso manual, posicional; o seletor (--agent, oute-select) não o escolhe
   case "$agent" in
-    claude|codex|shell) ;;
-    pi) die "Pi saiu do stack (#217), use claude ou codex" ;;
-    *) die "agente desconhecido: $agent (claude|codex|shell)" ;;
+    claude|codex|shell|pi) ;;
+    *) die "agente desconhecido: $agent (claude|codex|pi|shell)" ;;
   esac
   [[ -z "$O_AGENT" || -z "$pos" || "$pos" == "$O_AGENT" ]] || die "--agent $O_AGENT e o agente $pos não andam juntos"
   main="$(main_root "$repo")" || die "$repo não é um repositório git"
@@ -608,7 +608,7 @@ cmd_open() {
   if (( TAB )); then abre_aba "$slug" "${ORIG_ARGS[@]}"; exit 0; fi
   # modelo da sessão (#219), também antes da worktree: --model inválido sai aqui. Escolha explícita = --agent,
   # --model, `codex` posicional e o --model/-m dos argumentos do agente; o `claude` posicional (o do shim) não conta
-  if [[ "$agent" != shell ]]; then
+  if [[ "$agent" != shell && "$agent" != pi ]]; then
     [[ "$pos" != codex ]] || xagent=codex
     amodel="$(args_model "$agent" "$@")"
     [[ -z "$O_MODEL" || -z "$amodel" || "$amodel" == "$O_MODEL" ]] || die "--model $O_MODEL e o modelo $amodel dos argumentos do agente não andam juntos"
@@ -652,6 +652,7 @@ cmd_open() {
       fi
       zai_apply "$([[ "$agent" == claude ]] && echo "$S_SUB" || true)" "$S_MODEL"
       OUTE_NO_WORKTREE=1 exec "$agent" ${MARGS[@]+"${MARGS[@]}"} ${SARGS[@]+"${SARGS[@]}"} "$@" ;;   # passa pelo shim, que deixa seguir
+    pi) OUTE_NO_WORKTREE=1 exec pi "$@" ;;   # pi (#919): modelo pelo provider oute do ~/.pi/agent, sem seletor
     shell) exec bash -i ;;
   esac
 }
@@ -684,7 +685,7 @@ case "${1:-}" in
          --here) O_HERE=1; shift; continue ;;
          -r) [[ $# -ge 3 ]] || die "uso: oute-task -r <repo> <slug> [agente]"
              r="$2"; [[ -d "$r" ]] || r="$WS_ROOT/$r" ;;
-         --agent) O_AGENT="${2:-}"; [[ "$O_AGENT" != pi ]] || die "Pi saiu do stack (#217), use claude ou codex"
+         --agent) O_AGENT="${2:-}"; [[ "$O_AGENT" != pi ]] || die "Pi é só de uso manual (#919): abra com pi ou oute-task <slug> pi"
                   [[ "$O_AGENT" == claude || "$O_AGENT" == codex ]] || die "--agent inválido: ${O_AGENT:-(vazio)} (claude|codex)" ;;
          --model) O_MODEL="${2:-}"; [[ -n "$O_MODEL" ]] || die "--model sem valor" ;;
          --prefer) O_PREFER="${2:-}"; [[ "$O_PREFER" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || die "--prefer inválido: ${O_PREFER:-(vazio)} (nome de assinatura da tabela)" ;;

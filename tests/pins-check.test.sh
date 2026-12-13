@@ -14,7 +14,7 @@ repo() {
   local r="$TMP/repo"
   mkdir -p "$r/docker/agent-studio"
   printf '%s\n' 'FROM ubuntu:24.04' 'ARG NODE_MAJOR=22' 'ARG BW_CLI_VERSION=2026.11.2' \
-    'ARG CLAUDE_CODE_VERSION=2.1.332' 'ARG CODEX_VERSION=0.177.4' 'ARG HERDR_VERSION=0.9.5' \
+    'ARG CLAUDE_CODE_VERSION=2.1.332' 'ARG CODEX_VERSION=0.177.4' 'ARG PI_VERSION=1.10.0' 'ARG HERDR_VERSION=0.9.5' \
     'ARG RCLONE_VERSION=1.76.1' 'ARG GH_VERSION=2.107.0' 'ARG UV_VERSION=0.13.15' 'ARG AWS_CLI_VERSION=2.43.7' \
     'ARG GCLOUD_VERSION=594.0.1' 'ARG OCI_CLI_VERSION=3.98.0' 'ARG FIREFOX_VERSION=140.17.0esr' \
     'ARG AI_MEMORY_VERSION=2.5.2' > "$r/docker/Dockerfile"
@@ -51,6 +51,7 @@ fontes() { # tudo igual ao repo falso
   npm @anthropic-ai/claude-code 2.1.332 2.1.346
   npm @openai/codex "" 0.177.4
   npm @bitwarden/cli "" 2026.11.2
+  npm @earendil-works/pi-coding-agent "" 1.10.0
   gh_rel herdrdev/herdr v0.9.5; gh_rel rclone/rclone v1.76.1; gh_rel cli/cli v2.107.0; gh_rel astral-sh/uv 0.13.15
   gh_rel akitaonrails/ai-memory v2.5.2; gh_rel surrealdb/surrealdb v3.3.0
   gh_rel open-telemetry/opentelemetry-collector-releases v0.167.0

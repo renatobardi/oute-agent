@@ -202,7 +202,7 @@ check "tabela com id inválido: abre sem modelo, com aviso" bash -c '[ "$1" -eq 
 
 # ---------------------------------------------------------------- 8. argumento inválido: código 2, sem JSON
 sel --issue 10 --agent pi
-check "Pi: código 2, mensagem, sem JSON"                [ "$RC" -eq 2 -a -z "$OUT" -a "$ERR" == "oute-select: Pi saiu do stack (#217), use claude ou codex" ]
+check "Pi: código 2, mensagem, sem JSON"                [ "$RC" -eq 2 -a -z "$OUT" -a "$ERR" == "oute-select: Pi é só de uso manual (#919): abra com pi ou oute-task <slug> pi" ]
 sel --issue 10 --agent gemini
 check "agente inválido: código 2"                       [ "$RC" -eq 2 -a -z "$OUT" ]
 sel --issue 10 --model 'x; rm -rf /'

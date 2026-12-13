@@ -65,7 +65,7 @@ rc=0
 for a in "$@"; do
   case "$a" in
     claude|codex) ;;
-    pi) log "Pi saiu do stack (#217), use claude ou codex"; rc=1; continue ;;
+    pi) log "pi: vem só da imagem (#919, versão fixa no Dockerfile); nada a instalar no home"; continue ;;
     *) log "agente desconhecido: $a"; rc=1; continue ;;
   esac
   if [[ -x "$bin/$a" ]]; then
