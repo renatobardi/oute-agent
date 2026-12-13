@@ -32,7 +32,8 @@ case "$1" in
              *" up "*) printf '%s\n' "ingest=${AGENT_STUDIO_INGEST_TOKEN:-}" "read=${AGENT_STUDIO_READ_TOKEN:-}" \
                          "pass=${AGENT_STUDIO_SURREAL_PASS:-}" "antigo=${AGENT_STUDIO_TOKEN:-}" "otel=${OUTE_OTEL_STUDIO:-}" \
                          "url=${AGENT_STUDIO_URL:-}" "profiles=${COMPOSE_PROFILES:-}" "bw=${BW_SESSION:-}" \
-                         "memkey=${OPENROUTER_MEMORY_API_KEY:-}" "mark=${AGENT_STUDIO_MARK_TOKEN:-}" > "$F_ENV" ;;
+                         "memkey=${OPENROUTER_MEMORY_API_KEY:-}" "mark=${AGENT_STUDIO_MARK_TOKEN:-}" \
+                         "pikey=${OPENROUTER_PI_API_KEY:-}" > "$F_ENV" ;;
            esac ;;
   image)   exit 0 ;;
   volume)  exit 1 ;;
@@ -92,7 +93,7 @@ gerados() { mkdir -p "$REPO/$OLDDIR"; for f in router.yaml config.yaml candidate
 oute_env() {
   env -u "$OLD_KEY" -u OUTE_AGENT_STUDIO -u AGENT_STUDIO_TOKEN -u COMPOSE_PROFILES \
     -u OCI_S3_ACCESS_KEY -u OCI_S3_SECRET_KEY -u OCI_S3_ENDPOINT -u OCI_S3_REGION \
-    -u OPENROUTER_MEMORY_API_KEY -u AGENT_STUDIO_MARK_TOKEN -u AGENT_STUDIO_INGEST_TOKEN -u AGENT_STUDIO_READ_TOKEN -u AGENT_STUDIO_SURREAL_PASS -u AGENT_STUDIO_URL \
+    -u OPENROUTER_MEMORY_API_KEY -u OPENROUTER_PI_API_KEY -u AGENT_STUDIO_MARK_TOKEN -u AGENT_STUDIO_INGEST_TOKEN -u AGENT_STUDIO_READ_TOKEN -u AGENT_STUDIO_SURREAL_PASS -u AGENT_STUDIO_URL \
     -u OUTE_AGENT_STUDIO_URL -u OUTE_VAULT_FOLDER -u OUTE_VAULT_SERVICES_FOLDER -u GH_TOKEN -u GHCR_TOKEN \
     -u BW_SESSION -u BW_PASSWORD -u BW_CLIENTID -u BW_CLIENTSECRET -u OUTE_FUSE_PATHS \
     ${F_FUSE:+OUTE_FUSE_PATHS="$F_FUSE"} ${F_OCI:+OCI_S3_ACCESS_KEY="$F_OCI" OCI_S3_SECRET_KEY="$F_OCI" OCI_S3_ENDPOINT="$F_OCI" OCI_S3_REGION="$F_OCI"} \
@@ -564,6 +565,26 @@ check "chave na pasta do agent: avisa o nome, sem o valor" bash -c 'grep -q "seg
 oute down
 check "down enxerga o profile do llm-proxy"            grep -qF -e '--profile llm-proxy' "$F_LOG"
 rm -f "$REPO/.env"
+
+# ================================================================ LLM do Pi (#919)
+# a chave do Pi (item openrouter-pi, pasta oute-services) só chega ao compose, que a interpola só no llm-proxy-pi
+T_PI="$(rnd)"
+rm -f "${AENV:?}" "${SENV:?}"
+printf "export GH_TOKEN='%s'\n" "$T_GH" > "$F_VAULT/oute-agent"
+printf "export AGENT_STUDIO_INGEST_TOKEN='%s'\n" "$T_ING" > "$F_VAULT/oute-services"
+oute up --refresh-secrets
+check "Pi, sem a chave: rc 0 e sobe, sem profile"      bash -c '[ "$1" -eq 0 ] && [ -z "$2" ]' _ "$RC" "$(cenv profiles)"
+check "Pi, sem a chave: nada de chave ao compose"      test -z "$(cenv pikey)"
+check "Pi, sem a chave: a nota diz como ligar"         has 'nota: OPENROUTER_PI_API_KEY não está em .*item openrouter-pi da pasta oute-services'
+printf "export AGENT_STUDIO_INGEST_TOKEN='%s'\nexport OPENROUTER_PI_API_KEY='%s'\n" "$T_ING" "$T_PI" > "$F_VAULT/oute-services"
+oute up --refresh-secrets
+check "Pi, com a chave: profile llm-proxy-pi"          test "$(cenv profiles)" = "llm-proxy-pi"
+check "Pi, com a chave: o compose a recebe"            test "$(cenv pikey)" = "$T_PI"
+check "Pi, com a chave: agent.env sem ela"             bash -c '! grep -qF -e OPENROUTER_PI -e "$1" "$0"' "$AENV" "$T_PI"
+check "Pi, com a chave: saída sem o valor"             hasnt_str "$T_PI"
+: > "$F_LOG"
+oute down
+check "down enxerga o profile do llm-proxy-pi"         grep -qF -e '--profile llm-proxy-pi' "$F_LOG"
 
 # ================================================================ rede (#230): derivação e validação
 # Mac com subnet customizada: range derivado, IP fixo validado

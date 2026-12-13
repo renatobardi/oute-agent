@@ -90,6 +90,7 @@ consulta() { # a falha de uma fonte vira SEM-FONTE, sem derrubar as outras
 printf '%-10s %-28s %-14s %s\n' "estado" "produto" "atual" "estável"
 linha "claude-code" "$(arg CLAUDE_CODE_VERSION)" "$(consulta npm_stable @anthropic-ai/claude-code stable)"
 linha "codex" "$(arg CODEX_VERSION)" "$(consulta npm_stable @openai/codex latest)"
+linha "pi" "$(arg PI_VERSION)" "$(consulta npm_stable @earendil-works/pi-coding-agent latest)"
 linha "bitwarden-cli" "$(arg BW_CLI_VERSION)" "$(consulta npm_stable @bitwarden/cli latest)"
 linha "herdr" "$(arg HERDR_VERSION)" "$(consulta gh_stable herdrdev/herdr)"
 linha "rclone" "$(arg RCLONE_VERSION)" "$(consulta gh_stable rclone/rclone)"

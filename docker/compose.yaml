@@ -27,6 +27,10 @@ services:
       # agentes sem prompts de aprovação dentro do container (ADR-01); 0 = padrão de cada agente
       OUTE_AGENT_YOLO: ${OUTE_AGENT_YOLO:-1}
       AI_MEMORY_SERVER_URL: http://ai-memory:49374
+      # Pi (#919): o provider `oute` do ~/.pi/agent aponta para o llm-proxy-pi; OUTE_PI_MODELS = ids do OpenRouter, separados
+      # por vírgula (o primeiro é o padrão). Vazio: o entrypoint não mexe no ~/.pi/agent.
+      OUTE_PI_LLM_URL: http://llm-proxy-pi:8440/api/v1
+      OUTE_PI_MODELS: ${OUTE_PI_MODELS:-}
       AI_MEMORY_AUTH_TOKEN: ${AI_MEMORY_AUTH_TOKEN:-}
       # observabilidade (#13, ADR-04): Claude Code -> otel-collector (conteúdo vai só pro bucket OCI)
       CLAUDE_CODE_ENABLE_TELEMETRY: "1"
@@ -167,6 +171,43 @@ services:
     # ai-memory e com o collector pela llm (interna) e sai à internet (OpenRouter) pela saida, a única rede com rota
     # para fora que o ai-memory não tem (#564).
     networks: [llm, saida]
+
+  llm-proxy-pi:
+    # #919 (ADR-02, adendo): o LLM do Pi (só uso manual) pelo mesmo oute-llm-proxy, com chave própria
+    # (OPENROUTER_PI_API_KEY, pasta oute-services: só este serviço a recebe) e consumo com oute.agent=pi. Diferente do
+    # llm-proxy do ai-memory, o agent alcança este pela rede oute: é o caminho do Pi. A chave fica fora do agent; o gasto
+    # aparece no agent-studio e o limite de crédito fica na chave, no OpenRouter. Sobe quando o `oute up` acha a chave.
+    profiles: [llm-proxy-pi]
+    image: ghcr.io/renatobardi/oute-agent:${OUTE_VERSION:-latest}
+    container_name: oute-llm-proxy-pi
+    logging: *logging
+    restart: unless-stopped
+    mem_limit: ${OUTE_LLM_PROXY_MEM:-128m}
+    cpus: ${OUTE_LLM_PROXY_CPUS:-0.5}
+    user: "10001:10001"
+    entrypoint: ["/usr/bin/python3", "/usr/local/bin/oute-llm-proxy"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      LLM_PROXY_API_KEY: ${OPENROUTER_PI_API_KEY:-}
+      LLM_PROXY_AGENT: pi
+      LLM_PROXY_BIND: 0.0.0.0
+      LLM_PROXY_PORT: "8440"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OUTE_HOST: ${OUTE_HOST:-oute}
+      OUTE_INSTANCE: ${OUTE_INSTANCE:-oute-agent}
+    # sem porta publicada: só o agent (o Pi), pela rede oute
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8440/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      otel-collector:
+        condition: service_started
+    # oute: o agent (Pi) e o collector; saida: o OpenRouter
+    networks: [oute, saida]
 
   volume-init:
     # lab#181: migração one-shot do uid antigo (1001 = ubuntu do host) para o 10001 do container.

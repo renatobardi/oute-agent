@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Shim de claude/codex (vem antes dos binários reais no PATH): abrir o agente no CHECKOUT PRINCIPAL de um
+# Shim de claude/codex/pi (vem antes dos binários reais no PATH): abrir o agente no CHECKOUT PRINCIPAL de um
 # repo git cria uma worktree própria (oute-task) e abre a sessão lá. Vale para shell, herdr (new/restore) etc.
 # Passa direto: worktree, fora de repo, headless (-p/--print/exec…), resume/continue (num resume com id, entra antes na
 # worktree da sessão), subcomandos, sem terminal, OUTE_NO_WORKTREE=1.
 # Opt-in OUTE_MEMORY_RUN=1 (#367): sessão interativa em worktree roda sob `ai-memory run` (ver memory_run).
 set -uo pipefail
 a="$(basename "$0")"
-# `pi` segue como shim só para avisar (o binário antigo pode continuar em ~/.local/bin, no volume oute-home)
-[[ "$a" != pi ]] || { echo "oute: Pi saiu do stack (#217), use claude ou codex" >&2; exit 1; }
 shims="$(cd "$(dirname "$0")" && pwd)"
 clean_path="$(printf '%s' ":$PATH:" | sed "s#:$shims:#:#g; s#^:##; s#:\$##")"
 # Sem o agente no PATH (ainda não instalado em ~/.local/bin pelo oute-agents-install), usa a cópia de reserva da imagem.
 fallback="${OUTE_AGENTS_FALLBACK:-/opt/oute/agents/bin}"
-real="$(PATH="$clean_path" command -v "$a")" || { [[ -x "$fallback/$a" ]] && real="$fallback/$a"; } \
-  || { echo "oute: $a não encontrado" >&2; exit 127; }
+# pi (#919): só a cópia da imagem (versão fixa no Dockerfile). Um pi antigo em ~/.local/bin (volume oute-home, do tempo
+# do jev-router) não é usado.
+if [[ "$a" == pi ]]; then
+  [[ -x "$fallback/pi" ]] || { echo "oute: pi não encontrado em $fallback" >&2; exit 127; }
+  real="$fallback/pi"
+else
+  real="$(PATH="$clean_path" command -v "$a")" || { [[ -x "$fallback/$a" ]] && real="$fallback/$a"; } \
+    || { echo "oute: $a não encontrado" >&2; exit 127; }
+fi
 pass() { exec "$real" "$@"; }
 
 # Restore do herdr: relança a sessão (`claude --resume <id>`, `codex resume <id>`) num shell novo,

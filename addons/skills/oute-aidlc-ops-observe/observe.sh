@@ -38,7 +38,7 @@ B_FROM="$(iso $((NOW - HOURS * 3600 - BDAYS * 86400)))"
 RC=0
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT  # lotes baixados do bucket vivem só aqui
 
-# agentes esperados neste host: OUTE_AGENTS (claude-code,codex) no vocabulário do oute.agent; o Pi saiu (#217)
+# agentes esperados neste host: OUTE_AGENTS (claude-code,codex) no vocabulário do oute.agent; o Pi (#919) é só manual e não é esperado
 expected() {
   local a; IFS=',' read -r -a list <<<"${OUTE_AGENTS:-}"
   for a in ${list[@]+"${list[@]}"}; do [[ "$a" == pi ]] && continue; [[ "$a" == claude-code ]] && a=claude; printf '%s\n' "$a"; done

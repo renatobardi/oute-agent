@@ -40,7 +40,7 @@ FN="$TMP/fn.sh"
 {
   grep '^log() ' "$ENTRYPOINT_SRC"
   echo 'sudo() { :; }'
-  sed -n '/^setup_agents() {/,/^}/p;/^setup_ssh() {/,/^}/p' "$ENTRYPOINT_SRC" | sed "s#python3 /usr/local/lib/oute/codex_config.py#$TOML_PY $LIB_DIR/codex_config.py#;s#/usr/local/lib/oute/#$LIB_DIR/#g"
+  sed -n '/^pi_config() {/,/^}/p;/^setup_agents() {/,/^}/p;/^setup_ssh() {/,/^}/p' "$ENTRYPOINT_SRC" | sed "s#python3 /usr/local/lib/oute/codex_config.py#$TOML_PY $LIB_DIR/codex_config.py#;s#/usr/local/lib/oute/#$LIB_DIR/#g"
 } > "$FN"
 check "entrypoint: setup_agents e setup_ssh extraídas"   bash -c 'grep -q "^setup_agents() {" "$1" && grep -q "^setup_ssh() {" "$1"' _ "$FN"
 

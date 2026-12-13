@@ -176,7 +176,7 @@ round_id() {
 check_agent() {
   case "$1" in
     claude|codex) ;;
-    pi) die "Pi saiu do stack (#217), use claude ou codex${2:+ ($2)}" ;;
+    pi) die "Pi é só de uso manual (#919): abra com pi ou oute-task <slug> pi${2:+ ($2)}" ;;
     *) die "agente inválido: $1${2:+ ($2)}; use claude ou codex" ;;
   esac
 }
