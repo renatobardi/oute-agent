@@ -24,7 +24,7 @@
 for c in python3 jq curl tar; do command -v "$c" >/dev/null || die "precisa de $c"; done
 OTELCOL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$OTELCOL_LIB/parallel.sh"
-V=0.161.0
+V=0.167.0
 grep -q "opentelemetry-collector-contrib:\${OUTE_OTELCOL_VERSION:-$V}" "$ROOT/docker/compose.yaml" \
   || die "a versão do collector no compose mudou: atualize V e os checksums deste teste"
 otelcol_bin() {
@@ -33,12 +33,12 @@ otelcol_bin() {
   if [[ -n "$p" ]] && "$p" --version 2>/dev/null | grep -q " $V\$"; then OTELCOL="$p"; return; fi
   case "$(uname -s)" in Linux) os=linux ;; Darwin) os=darwin ;; *) die "SO sem binário fixado: $(uname -s)" ;; esac
   case "$(uname -m)" in x86_64|amd64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) die "arquitetura sem binário fixado: $(uname -m)" ;; esac
-  # sha256 dos .tar.gz da release v0.161.0 (opentelemetry-collector-releases, conferidos com os .sha256 publicados)
+  # sha256 dos .tar.gz da release v0.167.0 (opentelemetry-collector-releases, conferidos com os .sha256 publicados)
   case "$os-$arch" in
-    linux-amd64)  sum=778c689efa681ff6e4722ce9f66b9b7f57c3ba009ab2e2b43dc2e0315862c731 ;;
-    linux-arm64)  sum=cd5de93213a0dbb90e4998b3b9e4e15ed691ec635cf7cf4147f95799fb16b676 ;;
-    darwin-amd64) sum=357fc0a7a77f5d42cab2f46af6be301062a7824b82454cc264cb8661fa9a8734 ;;
-    darwin-arm64) sum=ccc0cf5de5242adcaedc7b5aebed43a1dc56aa2dc7de6ebc495d5db60512d34c ;;
+    linux-amd64)  sum=d18d46290e760f6bdd3bed1a5d867e3431609532f429976d70082f37418872b8 ;;
+    linux-arm64)  sum=2d5c09d39b8bfb3d5d86c6d5646388ffbd59c08262129e1efa0e24a969ee14ad ;;
+    darwin-amd64) sum=9178fbdcd8ea5a1cad80bb5bfa9d5c979304967e5a76444bb540e439a562e788 ;;
+    darwin-arm64) sum=0b4da1f3a069c99d4c065ddead9247c8a10a85c10879b439231ff4057db1b798 ;;
   esac
   url="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v$V/otelcol-contrib_${V}_${os}_${arch}.tar.gz"
   cache_download "otelcol-contrib_${V}_${os}_${arch}.tar.gz" "$url" "$sum" || die "download do otelcol-contrib falhou"

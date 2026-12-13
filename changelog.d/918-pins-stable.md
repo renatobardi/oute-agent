@@ -1,0 +1,5 @@
+### Changed
+- **Pins de baixo risco na stable corrente** (#918). Claude Code 2.1.310 → 2.1.332 (dist-tag `stable` do npm; sha256 do binário por arch conferido contra o pacote npm da plataforma), Codex 0.164.0 → 0.177.4 (sha256 do `install.sh` da release `rust-v0.177.4`), Bitwarden CLI 2026.9.1 → 2026.11.2, otelcol-contrib 0.161.0 → 0.167.0 (`OUTE_OTELCOL_VERSION`, `.env.example`, ADR-01, ADR-04 e checksums do `tests/lib/otelcol.sh`), FastAPI 0.141.1 → 0.168.0, uvicorn 0.54.0 → 0.56.0 e OpenTelemetry SDK/exporter 1.45.0 → 1.46.1 no agent-studio (`requirements.txt` regenerado com hashes).
+  - OTel SDK 1.46 tirou o `LoggingHandler` do SDK: o agent-studio passa a usar o do `opentelemetry-instrumentation-logging` 0.67b1 (nova dependência) e importa os logs do caminho estável `opentelemetry.sdk.logs`.
+  - otelcol 0.167 deixa de imprimir `block_on_overflow: false` no `print-config` (valor padrão omitido); os testes `otelcol-queue` e `otelcol-studio` tratam ausência como `false`. A config não muda.
+  - **Precisa de release** (Dockerfile e `requirements.txt` vão na imagem). O collector entra com `git pull` + `oute down/up`.

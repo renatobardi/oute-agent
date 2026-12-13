@@ -34,7 +34,7 @@ for x in traces:314572800 metrics:104857600 logs:629145600; do
     '.exporters[$e] | .endpoint == "http://agent-studio:8430" and .encoding == "json" and .compression == "gzip"
      and (.headers | map(select(.name == "Authorization")) | .[0].value) == $t'
   check "$e: fila em disco de $((q / 1048576)) MB, sem bloquear" jqp --arg e "$e" --argjson q "$q" \
-    '.exporters[$e].sending_queue | .storage == "file_storage/queue" and .queue_size == $q and .block_on_overflow == false'
+    '.exporters[$e].sending_queue | .storage == "file_storage/queue" and .queue_size == $q and (.block_on_overflow // false) == false'
   # #570: o agent-studio tem um escritor só. 10 consumidores por fila (o padrão) x 3 sinais x cada host só esperavam na
   # trava, estouravam o prazo e reenviavam; 2 por fila bastam. E o prazo de 60 s fica acima da espera por vaga (20 s)
   check "$e: 2 consumidores na fila (um escritor só do outro lado)" jqp --arg e "$e" '.exporters[$e].sending_queue.num_consumers == 2'
