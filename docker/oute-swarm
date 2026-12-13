@@ -2264,14 +2264,15 @@ cmd_estado() {
 # oute-swarm premerge <pr> --head <sha> --base <sha> [--repo <repo>]: a conferência de antes do merge, sem modelo. Uma linha e
 # um código: 0 pode fazer merge; 2 head mudou; 3 base mudou; 4 CI não verde (ou sem o SonarCloud Code Analysis); 5 PR fechado,
 # mergeado, em conflito ou com `mergeable` ainda não calculado; 6 o gh ou o git não responderam; 7 PR atrás da base
-# (`mergeStateStatus` BEHIND: o gh pr merge recusaria com "not up to date"; a sessão atualiza o branch, #880).
+# (`mergeStateStatus` BEHIND: o gh pr merge recusaria com "not up to date"; a sessão atualiza o branch, #880); 8 PR em
+# rascunho (`isDraft`: o gh pr merge recusaria com "is still a draft"; kaizen swarm-1213-0149, #907).
 # Só leitura (gh pr view, git fetch).
 # Check SKIPPED/NEUTRAL não é pendente (kaizen swarm-1027-0802: CodeRabbit em SKIPPED travou como "pendente"): qualquer um fora o SonarCloud
 # não bloqueia e sai na linha do ok como `pulou: <check>`; o do SonarCloud, pulado ou ausente, recusa com 4.
 # Repo without a SonarCloud project (`oute-sonar project` exits 5, a 404) needs no SonarCloud check: the rest of the CI still must pass.
 # A missing check with a project present, or any other answer from oute-sonar, still refuses with 4.
 cmd_premerge() {
-  local pr="" head="" base="" repo="" main round info st cur_head bref mg mss ci cur_base a v sonar sonar_rc
+  local pr="" head="" base="" repo="" main round info st cur_head bref mg mss ci cur_base a v sonar sonar_rc draft
   while [[ $# -gt 0 ]]; do
     a="$1"; v="${2:-}"
     case "$a" in
@@ -2291,13 +2292,15 @@ cmd_premerge() {
     [[ -n "$main" ]] || main="$(main_root "$PWD" || true)"
   fi
   [[ -n "$main" ]] || die "repo não identificado (rode na worktree do dispatcher ou passe --repo)"
-  if ! info="$(cd "$main" && gh pr view "$pr" --json state,headRefOid,baseRefName,mergeable,mergeStateStatus,statusCheckRollup 2>/dev/null)" || ! jq -e .state >/dev/null 2>&1 <<<"$info"; then
+  if ! info="$(cd "$main" && gh pr view "$pr" --json state,headRefOid,baseRefName,mergeable,mergeStateStatus,isDraft,statusCheckRollup 2>/dev/null)" || ! jq -e .state >/dev/null 2>&1 <<<"$info"; then
     echo "premerge #$pr: sem resposta do gh"; return 6
   fi
   st="$(jq -r .state <<<"$info")"; cur_head="$(jq -r '.headRefOid // ""' <<<"$info")"
   bref="$(jq -r '.baseRefName // ""' <<<"$info")"; mg="$(jq -r '.mergeable // "UNKNOWN"' <<<"$info")"
-  mss="$(jq -r '.mergeStateStatus // "UNKNOWN"' <<<"$info")"
+  mss="$(jq -r '.mergeStateStatus // "UNKNOWN"' <<<"$info")"; draft="$(jq -r '.isDraft // false' <<<"$info")"
   if [[ "$st" != OPEN ]]; then echo "premerge #$pr: recusado, PR $st (não está aberto)"; return 5; fi
+  # rascunho (#907): o gh pr merge recusaria com "is still a draft"; o premerge tem que recusar antes
+  if [[ "$draft" == true ]]; then echo "premerge #$pr: recusado, PR em rascunho (tire do rascunho antes do merge)"; return 8; fi
   if [[ "$mg" == CONFLICTING ]]; then echo "premerge #$pr: recusado, PR em conflito com a base"; return 5; fi
   if [[ "$mg" != MERGEABLE ]]; then echo "premerge #$pr: recusado, mergeable $mg (o GitHub ainda não calculou); repita em instantes"; return 5; fi
   # BEHIND (#880): mergeable em ordem, mas o head está atrás da base; o gh pr merge recusaria depois ("not up to date")

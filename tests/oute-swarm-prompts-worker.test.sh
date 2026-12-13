@@ -153,6 +153,9 @@ check "worker: Closes se cumpre todos menos os de ship (#501)" grep -qF 'se o PR
 check "worker: Refs se algum critério de build, qa ou design faltar (#501)" grep -qF 'se algum critério de `build`, `qa` ou `design` ficar de fora' "$W"
 check "worker: ship no Falta com marca (ship) (#501)"        grep -qF 'vai no `## Falta` com a marca `(ship)`, e o PR usa `Closes`' "$W"
 check "worker: critério de ship é depois de entrar ou deploy ou release (#501)" grep -qF 'Critério de `ship` (com "depois de entrar", "depois do deploy" ou "medida após a release")' "$W"
+# 907. rascunho: sem projeto no SonarCloud (oute-sonar project = 5), a sessão não espera o Sonar para tirar o PR do rascunho (kaizen swarm-1213-0149)
+check "907: worker: PR em rascunho não é avisado como pronto (#907)" grep -qF 'PR em rascunho, sem `Refs`/`Closes` e `## Falta`, não é avisado como pronto;' "$W"
+check "907: worker: sem projeto no SonarCloud não mantém o PR em rascunho à espera dele (#907)" grep -qF 'sem projeto no SonarCloud (`oute-sonar project` = 5), não mantém o PR em rascunho à espera dele.' "$W"
 # 585. conferir funções de shell novas com grep antes do PR e declarar o resultado (#585)
 check "worker: lista funções novas do diff com grep antes do PR (#585)" grep -qF 'git diff --unified=0 origin/main...HEAD -- tests/*.test.sh tests/lib/ scripts/ docker/ | grep -E' "$W"
 check "worker: grep identifica definições de função no diff (#585)" grep -qF 'function[[:space:]]+[[:alnum:]_]+|[[:alnum:]_]+[[:space:]]*[(][)][[:space:]]*[{]' "$W"

@@ -1,0 +1,2 @@
+### Fixed
+- **Premerge recusa PR em rascunho** (#907). `oute-swarm premerge` sai com 8 quando o PR está em rascunho, em vez de liberar o merge que o `gh pr merge` recusaria depois. O worker não espera o SonarCloud para tirar o PR do rascunho quando o repo não tem projeto nele. **Precisa de release** (`docker/oute-swarm`, `docker/swarm-worker.md` e `docker/swarm/merge.md` entram na imagem, por `docker/Dockerfile:187`, `:190` e `:191`).
