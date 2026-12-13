@@ -79,6 +79,7 @@ scripts/agent-pins
 - Linha `DIFERENTE` (sha256 que não bate com o publicado, versão fora do npm): achado que **bloqueia** a release até um PR corrigir os `ARG`s.
 - Tudo `ok`: a release pode sair com essas versões. A última linha mostra as mais recentes; se estiverem à frente, diga quanto e proponha (não exija) um PR de bump antes da tag, com os `ARG`s de `scripts/agent-pins --print`. Escolha uma versão publicada no npm há pelo menos 1 hora (a data vem no comentário do `--print`).
 - A cópia no home não depende disso (se atualiza sozinha); só a reserva e a primeira instalação do home usam essas versões.
+- `scripts/pins-check` (#923): os outros pins (binários da imagem, ai-memory, SurrealDB, collector, agent-studio) ao lado da estável. `ATRASADO` é aviso, não bloqueio: liste no relatório e proponha (não exija) um PR de bump. Major novo (DuckDB, SurrealDB, ai-memory) vira issue própria em `arch`.
 
 **Tabela do seletor** (#220, ADR-02): todo id de modelo e esforço de `config/select/models.toml` tem que existir no CLI instalado, senão a sessão abre com outro modelo ou cai na reserva sem ninguém ver. Rode no container `agent` (é onde estão o `claude` e o `codex` instalados), na `main`, com ou sem release:
 

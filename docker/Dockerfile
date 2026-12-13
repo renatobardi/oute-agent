@@ -42,8 +42,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash - \
     && apt-get install -y nodejs && rm -rf /var/lib/apt/lists/*
 
+# Binários de terceiros (#923): versão e sha256 fixos por arch, sem `curl | sh`. sha256 = `digest` do asset na release do
+# GitHub (herdr, rclone, gh, uv) ou calculado sobre o arquivo versionado do fornecedor (aws, gcloud: não publicam sha256).
+# Conferir e atualizar na release com `scripts/pins-check`.
 # uv (python tooling)
-RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+ARG UV_VERSION=0.13.15
+ARG UV_SHA256_ARM64=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767
+ARG UV_SHA256_AMD64=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+RUN case "$TARGETARCH" in \
+      arm64) arch=aarch64; sum="$UV_SHA256_ARM64" ;; \
+      amd64) arch=x86_64; sum="$UV_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do uv: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --proto '=https' -o /tmp/uv.tar.gz \
+         "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" \
+    && echo "$sum  /tmp/uv.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 "uv-${arch}-unknown-linux-gnu/uv" "uv-${arch}-unknown-linux-gnu/uvx" \
+    && rm -f /tmp/uv.tar.gz && uv --version
 
 # --- usuário -----------------------------------------------------------------
 RUN userdel -r ubuntu 2>/dev/null || true \
@@ -84,25 +99,76 @@ RUN --mount=type=cache,target=/root/.npm \
     && echo "$sum  /opt/oute/agents/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe" | sha256sum -c -
 
 # --- binários ----------------------------------------------------------------
-# herdr
-RUN curl -fsSL https://herdr.dev/install.sh | HERDR_INSTALL_DIR=/usr/local/bin sh
+# herdr (o binário da release que o herdr.dev/latest.json aponta)
+ARG HERDR_VERSION=0.9.5
+ARG HERDR_SHA256_ARM64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
+ARG HERDR_SHA256_AMD64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+RUN case "$TARGETARCH" in \
+      arm64) arch=aarch64; sum="$HERDR_SHA256_ARM64" ;; \
+      amd64) arch=x86_64; sum="$HERDR_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do herdr: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --proto '=https' -o /tmp/herdr \
+         "https://github.com/herdrdev/herdr/releases/download/v${HERDR_VERSION}/herdr-linux-${arch}" \
+    && echo "$sum  /tmp/herdr" | sha256sum -c - \
+    && install -m 0755 /tmp/herdr /usr/local/bin/herdr && rm -f /tmp/herdr
 # rclone
-RUN curl -fsSL https://rclone.org/install.sh | bash
+ARG RCLONE_VERSION=1.76.1
+ARG RCLONE_SHA256_ARM64=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698
+ARG RCLONE_SHA256_AMD64=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+RUN case "$TARGETARCH" in \
+      arm64) sum="$RCLONE_SHA256_ARM64" ;; \
+      amd64) sum="$RCLONE_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do rclone: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && d="rclone-v${RCLONE_VERSION}-linux-${TARGETARCH}" \
+    && curl -fsSL --proto '=https' -o /tmp/rclone.zip \
+         "https://github.com/rclone/rclone/releases/download/v${RCLONE_VERSION}/${d}.zip" \
+    && echo "$sum  /tmp/rclone.zip" | sha256sum -c - \
+    && unzip -q /tmp/rclone.zip -d /tmp && install -m 0755 "/tmp/${d}/rclone" /usr/local/bin/rclone \
+    && rm -rf /tmp/rclone.zip "/tmp/${d:?}"
 # gh
-RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=${TARGETARCH} signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update && apt-get install -y gh && rm -rf /var/lib/apt/lists/*
-# aws cli v2
-RUN ARCH=$([ "$TARGETARCH" = "arm64" ] && echo aarch64 || echo x86_64) \
-    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${ARCH}.zip" -o /tmp/awscli.zip \
+ARG GH_VERSION=2.107.0
+ARG GH_SHA256_ARM64=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f
+ARG GH_SHA256_AMD64=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270
+RUN case "$TARGETARCH" in \
+      arm64) sum="$GH_SHA256_ARM64" ;; \
+      amd64) sum="$GH_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do gh: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && d="gh_${GH_VERSION}_linux_${TARGETARCH}" \
+    && curl -fsSL --proto '=https' -o /tmp/gh.tar.gz \
+         "https://github.com/cli/cli/releases/download/v${GH_VERSION}/${d}.tar.gz" \
+    && echo "$sum  /tmp/gh.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/gh.tar.gz -C /tmp && install -m 0755 "/tmp/${d}/bin/gh" /usr/local/bin/gh \
+    && rm -rf /tmp/gh.tar.gz "/tmp/${d:?}"
+# aws cli v2 (o zip versionado; a AWS não publica sha256, o pin é o sha256 calculado sobre ele)
+ARG AWS_CLI_VERSION=2.43.7
+ARG AWS_CLI_SHA256_ARM64=823285d1dfb9ed0f1df8a5ac28591a58d574fbf4680df53d74452e9a44937557
+ARG AWS_CLI_SHA256_AMD64=392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7
+RUN case "$TARGETARCH" in \
+      arm64) arch=aarch64; sum="$AWS_CLI_SHA256_ARM64" ;; \
+      amd64) arch=x86_64; sum="$AWS_CLI_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do aws cli: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --proto '=https' -o /tmp/awscli.zip \
+         "https://awscli.amazonaws.com/awscli-exe-linux-${arch}-${AWS_CLI_VERSION}.zip" \
+    && echo "$sum  /tmp/awscli.zip" | sha256sum -c - \
     && unzip -q /tmp/awscli.zip -d /tmp && /tmp/aws/install && rm -rf /tmp/aws /tmp/awscli.zip \
     && rm -rf /usr/local/aws-cli/v2/*/dist/awscli/examples
-# gcloud
-RUN ARCH=$([ "$TARGETARCH" = "arm64" ] && echo arm || echo x86_64) \
-    && curl -fsSL "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-linux-${ARCH}.tar.gz" \
-      | tar -xz -C /opt \
+# gcloud (o tarball versionado; sha256 calculado sobre ele)
+ARG GCLOUD_VERSION=595.0.0
+ARG GCLOUD_SHA256_ARM64=3b18e6179c79ec5b29b8adc4b8b4084f80c2d59cdd2d438bcc3cd0f960808895
+ARG GCLOUD_SHA256_AMD64=74261a128caf8741c2b6aefff463cc452d2d39c0ece612b8d105a50526853134
+RUN case "$TARGETARCH" in \
+      arm64) arch=arm; sum="$GCLOUD_SHA256_ARM64" ;; \
+      amd64) arch=x86_64; sum="$GCLOUD_SHA256_AMD64" ;; \
+      *) echo "TARGETARCH sem sha256 do gcloud: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --proto '=https' -o /tmp/gcloud.tar.gz \
+         "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-${GCLOUD_VERSION}-linux-${arch}.tar.gz" \
+    && echo "$sum  /tmp/gcloud.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/gcloud.tar.gz -C /opt && rm -f /tmp/gcloud.tar.gz \
     && /opt/google-cloud-sdk/install.sh --quiet --usage-reporting=false --path-update=false \
     && ln -s /opt/google-cloud-sdk/bin/gcloud /usr/local/bin/gcloud \
     && ln -s /opt/google-cloud-sdk/bin/gsutil /usr/local/bin/gsutil \
@@ -129,9 +195,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && echo "$sum  /tmp/firefox.tar.xz" | sha256sum -c - \
     && mkdir -p /opt/oute && tar -xJf /tmp/firefox.tar.xz -C /opt/oute && rm -f /tmp/firefox.tar.xz \
     && /opt/oute/firefox/firefox --version
-# oci cli
+# oci cli (versão fixa; o pipx não confere hash)
+ARG OCI_CLI_VERSION=3.98.0
 RUN --mount=type=cache,target=/root/.cache \
-    pipx install --global oci-cli 2>/dev/null || PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install oci-cli
+    pipx install --global "oci-cli==${OCI_CLI_VERSION}" 2>/dev/null \
+    || PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "oci-cli==${OCI_CLI_VERSION}"
 # ai-memory (Akita) — binário da release, versão fixa (igual à imagem do servidor no compose)
 # sha256 = `digest` do asset na release (o mesmo valor da tabela "Checksums" das notas da release) (#922)
 ARG AI_MEMORY_VERSION=3.7.5
