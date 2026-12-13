@@ -1,2 +1,0 @@
-### Changed
-- **Seletor: execução no Claude em Sonnet** (#939, alavanca C). `build`, `ship`, `ops`, `ctx`, `kaizen` e `docs` abrem no `claude` em `claude-sonnet-5-5`, com a cadeia `claude` → `zai` → `codex`. Antes abriam na `zai` (`glm-5.3`), com a reserva no `claude-haiku-5-5`. O Haiku sai da tabela e do par de revisores. ADR-02 tem adendo. **Não precisa de release** (`config/select/models.toml`: `git pull` + `oute down/up`).

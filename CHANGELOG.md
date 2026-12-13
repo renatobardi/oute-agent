@@ -4,6 +4,22 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.20] - 2026-12-13
+
+### Changed
+- **swarm: vigia ativa sem modelo** (#939, alavanca A). O `oute-swarm watch` cobra as sessões sozinho:
+  - **Pendência parada:** sai aos 10 min (antes 30) e repete a cada 30 min (antes 2 h). Fila de entrega ao dispatcher parada vira aviso em 10 min (antes 1 h).
+  - **Cobrança automática:** sessão `idle`/`done` sem PR, ou com o PR em CI vermelho, recebe do próprio `watch` um `tell` com o que fazer (abrir o PR ou `BLOQUEADO`; corrigir o CI), uma vez por episódio, com o prefixo `[watch <rodada>]`. A linha `[cobranca]` vai ao log e ao dispatcher.
+  - **Quando não cobra:** sessão `blocked` ou `working`, ou item com pergunta ao Bardi sem resposta.
+  - `OUTE_WATCH_NUDGE=0` desliga a cobrança; os prazos seguem ajustáveis por `OUTE_WATCH_STALL_S`, `OUTE_WATCH_PEND_REPEAT_S` e `OUTE_WATCH_DLV_STALL_S`.
+  - **Precisa de release** (o `oute-swarm` e o `swarm/acompanhamento.md` vão na imagem).
+- **swarm: menos perguntas** (#939, alavanca B).
+  - **Merge autorizado no ok da triagem:** a autorização permanente de merge da rodada vem ligada por padrão, com as condições de sempre (auditoria `merge como está`, CI verde, head auditado), e o Bardi a desliga com uma opção. Não vem ligada quando o merge na `main` publica sozinho.
+  - **Worker decide dúvida pequena:** o que não muda o critério de aceite e é reversível, ele decide pela leitura conservadora, registra em `## Decisões` no corpo do PR e segue. `BLOQUEADO` fica para critério de aceite, ação irreversível ou o que só o Bardi sabe.
+  - **Sessão em modelo diferente:** aberta num modelo diferente do da triagem, ela gera só um aviso; desfaz a pergunta da #934.
+  - ADR-07 com adendo. **Precisa de release** (prompts na imagem).
+- **Seletor: execução no Claude em Sonnet** (#939, alavanca C). `build`, `ship`, `ops`, `ctx`, `kaizen` e `docs` abrem no `claude` em `claude-sonnet-5-5`, com a cadeia `claude` → `zai` → `codex`. Antes abriam na `zai` (`glm-5.3`), com a reserva no `claude-haiku-5-5`. O Haiku sai da tabela e do par de revisores. ADR-02 tem adendo. **Não precisa de release** (`config/select/models.toml`: `git pull` + `oute down/up`).
+
 ## [0.8.19] - 2026-12-13
 
 ### Added
