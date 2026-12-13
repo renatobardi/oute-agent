@@ -46,20 +46,20 @@ D=/home/oute/.codex/packages/app-server-daemon/releases
 ps_falso "13240 $D/0.162.1-aarch64-unknown-linux-musl/bin/codex app-server --listen unix:// --managed-daemon" \
   "13273 $D/0.162.1-aarch64-unknown-linux-musl/bin/codex app-server daemon pid-update-loop" "1 /sbin/init"
 roda codex
-check "daemon antigo: o codex abre do mesmo jeito"      [ "$RC" -eq 0 ] && [ "$OUT" = codex-home ]
+check "daemon antigo: o codex abre do mesmo jeito"      bash -c '[ "$1" -eq 0 ] && [ "$2" = codex-home ]' _ "$RC" "$OUT"
 check "daemon antigo: avisa as duas versões"            grep -qF 'está na 0.162.1 e o codex na 0.177.4' <<<"$ERR"
 check "daemon antigo: dá o kill com os dois PIDs"       grep -qF 'kill 13240 13273' <<<"$ERR"
 
 ps_falso "500 $D/0.177.4-aarch64-unknown-linux-musl/bin/codex app-server --listen unix:// --managed-daemon"
 roda codex
-check "daemon na mesma versão: sem aviso"               [ -z "$ERR" ] && [ "$OUT" = codex-home ]
+check "daemon na mesma versão: sem aviso"               bash -c '[ -z "$1" ] && [ "$2" = codex-home ]' _ "$ERR" "$OUT"
 
 ps_falso "1 /sbin/init" "77 bash"
 roda codex
-check "sem daemon: sem aviso"                           [ -z "$ERR" ] && [ "$OUT" = codex-home ]
+check "sem daemon: sem aviso"                           bash -c '[ -z "$1" ] && [ "$2" = codex-home ]' _ "$ERR" "$OUT"
 
 ps_falso "13240 $D/0.162.1-aarch64-unknown-linux-musl/bin/codex app-server --listen unix:// --managed-daemon"
 roda claude
-check "claude não olha o daemon do Codex"               [ -z "$ERR" ] && [ "$OUT" = claude-home ]
+check "claude não olha o daemon do Codex"               bash -c '[ -z "$1" ] && [ "$2" = claude-home ]' _ "$ERR" "$OUT"
 
 check_end
