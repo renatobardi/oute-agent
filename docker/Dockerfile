@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Oute Agent runtime — multi-arch (linux/arm64 primário, linux/amd64 opcional)
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ARG TARGETARCH
 ARG NODE_MAJOR=22
@@ -109,7 +109,7 @@ RUN ARCH=$([ "$TARGETARCH" = "arm64" ] && echo arm || echo x86_64) \
     && rm -rf /opt/google-cloud-sdk/.install/.backup
 # screenshot de UI e leitura de PDF (#472): Firefox ESR com versão e sha256 fixos (SHA256SUMS da release em
 # ftp.mozilla.org; conferir na release junto dos outros pins) + libs de execução + poppler-utils (pdftotext/pdftoppm).
-# O chromium do Ubuntu 24.04 é um shim de snap, e o Chrome for Testing não publica linux-arm64: por isso o Firefox.
+# O chromium do Ubuntu (24.04 e 26.04) é um shim de snap, e o Chrome for Testing não publica linux-arm64: por isso o Firefox.
 ARG FIREFOX_VERSION=140.17.0esr
 ARG FIREFOX_SHA256_ARM64=dd579f48405a7065f0f643ddb71a8de0f48a9d984c2783dee2ca173081850084
 ARG FIREFOX_SHA256_AMD64=86d049070ad80b74d8e674793e22d28923b4a7a1da06b4d65402f91c67a10314

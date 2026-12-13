@@ -9,7 +9,7 @@ Um único container Docker que roda em (a) LXC no VPC Oracle Cloud (ARM) e (b) M
 
 | Tema | Decisão | Motivo |
 |---|---|---|
-| Base | Ubuntu 24.04, imagem multi-arch (arm64 primário, amd64 build opcional) | Compat. binários dos agentes; mesmo artefato nas duas máquinas |
+| Base | Ubuntu 26.04 (era 24.04 até a #922), imagem multi-arch (arm64 primário, amd64 build opcional) | Compat. binários dos agentes; mesmo artefato nas duas máquinas |
 | Multiplexador | **herdr** server em background, sessões persistentes | Sobrevive a desconexão; agentes se orquestram entre panes |
 | Acesso | **sshd dentro do container** (porta 2222, só chave pública, sem senha) | Um hop; `oute` (sem argumento) abre o herdr de qualquer lugar |
 | Agentes | **Claude Code** (principal) e **Codex** (reserva), por assinatura (+ extensível). Goose removido na 0.5.7; Pi removido na #217 (ADR-02) | Regra de entrada: funcionar com o ai-memory (hooks + handoff) **e** mandar consumo ao bucket + Langfuse (ver `estudos/memoria-diagnostico.md`) |
