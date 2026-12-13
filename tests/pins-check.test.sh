@@ -87,6 +87,42 @@ check "surrealdb ATRASADO com a estável" has_line "$(printf '%-10s %-28s %-14s 
 check "duckdb ATRASADO" linha duckdb ATRASADO
 check "os outros seguem ok" linha herdr ok
 
+# adiados (config/pins-adiados): atrasado de propósito não muda o código de saída
+mkdir -p "$TMP/repo/config"
+printf '%s\n' '# duckdb comentário não adia' 'duckdb #920 adiado' 'surrealdb' > "$TMP/repo/config/pins-adiados"; run
+check "adiados: saída 0" [ "$RC" -eq 0 ]
+check "duckdb ADIADO com o motivo" has_line "$(printf '%-10s %-28s %-14s %s' ADIADO duckdb 1.5.6 '2.0.1 (#920 adiado)')"
+check "adiado sem motivo diz adiado" has_line "$(printf '%-10s %-28s %-14s %s' ADIADO surrealdb 3.3.0 '4.0.2 (adiado)')"
+pypi fastapi 0.169.0; run
+check "adiado não esconde outro atrasado: saída 1" [ "$RC" -eq 1 ]
+check "fastapi segue ATRASADO" linha fastapi ATRASADO
+pypi fastapi 0.168.0; pypi duckdb 1.5.6; gh_rel surrealdb/surrealdb v3.3.0; run
+check "adiado já na estável sai ok" linha duckdb ok
+OUT="$(PINS_ROOT="$TMP/repo" PINS_ADIADOS="$TMP/nao-existe" PINS_NPM="file://$TMP/npm" PINS_PYPI="file://$TMP/pypi" \
+  PINS_GH="file://$TMP/gh" "$ROOT/scripts/pins-check" 2>&1)"; RC=$?
+check "PINS_ADIADOS sem arquivo: nada adiado, saída 0" [ "$RC" -eq 0 ]
+rm -rf "${TMP:?}/repo/config"
+
+# PINS_GH_TOKEN: só nas consultas ao GitHub, pela entrada padrão do curl, nunca nos argumentos nem na saída
+FB="$TMP/fakebin"; mkdir -p "$FB"
+cat > "$FB/curl" <<'SH'
+#!/usr/bin/env bash
+in=""; [[ " $* " == *" -H @- "* ]] && in="$(cat)"
+printf '%s\n' "$*" >> "$F_CURL_ARGS"
+[[ -z "$in" ]] || printf '%s\n' "$in" >> "$F_CURL_HDR"
+if [[ -n "$in" ]]; then printf '%s\n' "$in" | "$F_CURL_REAL" "$@"; else exec "$F_CURL_REAL" "$@"; fi
+SH
+chmod +x "$FB/curl"
+TOKEN="tk-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+OUT="$(F_CURL_REAL="$(command -v curl)" F_CURL_ARGS="$TMP/curl.args" F_CURL_HDR="$TMP/curl.hdr" PATH="$FB:$PATH" \
+  PINS_GH_TOKEN="$TOKEN" PINS_ROOT="$TMP/repo" PINS_NPM="file://$TMP/npm" PINS_PYPI="file://$TMP/pypi" \
+  PINS_GH="file://$TMP/gh" "$ROOT/scripts/pins-check" 2>&1)"; RC=$?
+check "com token: saída 0" [ "$RC" -eq 0 ]
+check "token nunca nos argumentos do curl" bash -c '! grep -qF "$1" "$2"' _ "$TOKEN" "$TMP/curl.args"
+check "token nunca na saída" hasnt_str "$TOKEN"
+check "cabeçalho com o token nas 9 consultas ao GitHub" bash -c '[ "$(grep -cxF "Authorization: Bearer $1" "$2")" -eq 9 ]' _ "$TOKEN" "$TMP/curl.hdr"
+check "npm e PyPI sem cabeçalho" bash -c '! grep -E "/(npm|pypi)/" "$1" | grep -q -- "-H @-"' _ "$TMP/curl.args"
+
 rm -f "${TMP:?}/gh/cli/cli/releases/latest"; run
 check "fonte que falha: saída 2" [ "$RC" -eq 2 ]
 check "fonte que falha vira SEM-FONTE" linha gh SEM-FONTE
