@@ -130,12 +130,22 @@ sw() {
          OUTE_SWARM_ID=swarm-test OUTE_SWARM_REPO="$REPO" OUTE_SWARM_MAX="${MAX:-3}" \
          "$SWARM" "$@" 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
 }
+# w_prazos_antigos: põe em `pend` (array do chamador) os prazos de antes da #939 (pendência 30 min, repetição 2 h, entrega
+# parada 1 h) e a cobrança desligada, para os casos escritos com eles; a variável que o caso passa vale. W_NEW=1: os padrões
+# novos do oute-swarm (a seção da #939 em tests/oute-swarm-watch.test.sh)
+w_prazos_antigos() {
+  (( ${W_NEW:-0} )) && return 0
+  pend=(OUTE_WATCH_STALL_S="${OUTE_WATCH_STALL_S-1800}" OUTE_WATCH_PEND_REPEAT_S="${OUTE_WATCH_PEND_REPEAT_S-7200}"
+        OUTE_WATCH_DLV_STALL_S="${OUTE_WATCH_DLV_STALL_S-3600}" OUTE_WATCH_NUDGE="${OUTE_WATCH_NUDGE-0}")
+  return 0
+}
 # roda o watch até a rodada fechar; stdout em $OUT, stderr em $ERR, código em $RC
 watch() {
   local g=(); command -v timeout >/dev/null && g=(timeout 30)
   rm -f "$FAKE/sleeps" "$STATE/fechada"
+  local pend=(); w_prazos_antigos
   OUT="$(env -u OUTE_SWARM_ID -u OUTE_SWARM_REPO PATH="$BIN:$PATH" HOME="$H" FAKE="$FAKE" STATE="$STATE" FAKE_WATCH=1 \
-         OUTE_INBOX="$TMP/$CASE/inbox" OUTE_OUTBOX="$TMP/$CASE/outbox" \
+         OUTE_INBOX="$TMP/$CASE/inbox" OUTE_OUTBOX="$TMP/$CASE/outbox" ${pend[@]+"${pend[@]}"} \
          ${g[@]+"${g[@]}"} "$SWARM" watch --round swarm-test 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
 }
 LOGRE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z watch \[[a-z]+\] .+$'
@@ -194,8 +204,9 @@ ag() {
 wd() {
   local g=(); command -v timeout >/dev/null && g=(timeout 30)
   rm -f "$FAKE/sleeps" "$STATE/fechada"
+  local pend=(); w_prazos_antigos
   OUT="$(env -u OUTE_SWARM_ID -u OUTE_SWARM_REPO PATH="$BIN:$PATH" HOME="$H" FAKE="$FAKE" STATE="$STATE" FAKE_WATCH=1 \
-         OUTE_INBOX="$TMP/$CASE/inbox" OUTE_OUTBOX="$TMP/$CASE/outbox" \
+         OUTE_INBOX="$TMP/$CASE/inbox" OUTE_OUTBOX="$TMP/$CASE/outbox" ${pend[@]+"${pend[@]}"} \
          ${g[@]+"${g[@]}"} "$SWARM" watch --round swarm-test --deliver "$@" 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
   return 0
 }
