@@ -166,6 +166,7 @@ check "sonar ausente: commit = head e gate OK pede push novo (#426)" grep -qF 'p
 check "sonar ausente: commit diferente ou gate falho é pendente (#426)" grep -qF 'Com `commit` diferente do head, ou gate que não é `OK`' "$D"
 check "sonar ausente: nunca dispensa o check (#426)"     grep -qF 'Nunca dispense o check sozinho' "$D"
 check "sonar ausente: regra no §3 (#426)"                bash -c 'sed -n "/^## 3\. /,/^## 4\. /p" "$1" | grep -q "Check .SonarCloud Code Analysis. ausente"' _ "$D"
+check "sem projeto no SonarCloud: a exceção fica no CI (§3) e no item do #426 (#909)" bash -c 'grep -qF "salvo sem projeto no SonarCloud (\`oute-sonar project\` = 5): aí o check não é exigido" "$1" && grep -qF "(#426, só com projeto)" "$1"' _ "$ST/acompanhamento.md"
 check "sonar ausente: skill de auditoria traz a regra (#426)" grep -qF 'check `SonarCloud Code Analysis` ausente no head por mais de 5 minutos (#426)' "$ROOT/addons/skills/oute-aidlc-qa-pr-audit/SKILL.md"
 # aviso do canal só para pedido da rodada (#452)
 check "canal: aviso só do pedido da rodada (#452)"       grep -qF 'houver pedido pendente **da rodada** no canal de aprovação' "$D"
