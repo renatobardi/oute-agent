@@ -41,7 +41,8 @@ prefixes = ["gpt-", "codex"]
 # Como escolher a reserva quando a padrão está indisponível ou no teto de cota (98%, #558): `mais-livre` = a reserva com mais
 # cota livre (100 − a janela mais cheia dela); `ordem` = a primeira reserva abaixo do teto, na ordem das [[subscription]].
 # Linha com `chain` (#677) = a cadeia dela, na ordem: a primeira é a padrão da linha (o `reserve_from`) e vale o modo `ordem`,
-# só com as assinaturas da cadeia. Raciocínio: claude → zai → codex. Execução: zai → claude → codex (ADR-02, 2026-10-06).
+# só com as assinaturas da cadeia. Raciocínio e execução: claude → zai → codex (execução foi zai → claude → codex de
+# 2026-10-06 até a #939).
 # Linha sem `chain` segue a padrão da tabela e o `reserve_mode` acima.
 [select]
 reserve_mode = "mais-livre"
@@ -79,19 +80,20 @@ zai = "glm-5.3"
 codex = "gpt-6-luna"
 effort = "medium"
 
-# Execução (reserva no claude-haiku-5-5 e não no Sonnet, #734, ADR-02 adendo 2026-10-11; a zai segue na frente):
+# Execução: Sonnet e o claude na frente (#939, ADR-02 adendo 2026-12-13; de 2026-10-11 a 2026-12-13 foi zai na frente e
+# reserva em claude-haiku-5-5, #734): o GLM e o Haiku deixavam a rodada lenta, reprovavam mais e paravam mais.
 [[line]]
 phases = ["build", "ship"]
-chain = ["zai", "claude", "codex"]
-claude = "claude-haiku-5-5"
+chain = ["claude", "zai", "codex"]
+claude = "claude-sonnet-5-5"
 zai = "glm-5.3"
 codex = "gpt-6-luna"
 effort = "high"
 
 [[line]]
 phases = ["ops", "ctx"]
-chain = ["zai", "claude", "codex"]
-claude = "claude-haiku-5-5"
+chain = ["claude", "zai", "codex"]
+claude = "claude-sonnet-5-5"
 zai = "glm-5.3"
 codex = "gpt-6-luna"
 effort = "medium"
@@ -109,16 +111,16 @@ effort = "high"
 [[exception]]
 label = "kaizen"
 unless_phases = ["build", "qa", "design", "plan", "ship", "iter"]
-chain = ["zai", "claude", "codex"]
-claude = "claude-haiku-5-5"
+chain = ["claude", "zai", "codex"]
+claude = "claude-sonnet-5-5"
 zai = "glm-5.3"
 codex = "gpt-6-luna"
 effort = "medium"
 
 [[exception]]
 label = "docs"
-chain = ["zai", "claude", "codex"]
-claude = "claude-haiku-5-5"
+chain = ["claude", "zai", "codex"]
+claude = "claude-sonnet-5-5"
 zai = "glm-5.3"
 codex = "gpt-6-luna"
 effort = "medium"
@@ -130,7 +132,7 @@ effort = "medium"
 # fica na linha por forma e não é usado). Autor sem linha aqui, ou linha com agente que não é o claude, = etapa `sem-revisor`.
 # Quem escreve em Sonnet (ou em `glm-5.3`, da `zai`, #677) é revisado por Opus, e o inverso (recomendação do autor da proposta da #489).
 [[reviewer]]
-writers = ["claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6-luna", "glm-5.3"]
+writers = ["claude-sonnet-5-5", "gpt-6-luna", "glm-5.3"]
 agent = "claude"
 model = "claude-opus-5-5"
 effort = "high"
