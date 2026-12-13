@@ -9,9 +9,9 @@ Fase: `qa` (ADR-07) · Outcome: PR auditado, com ação recomendada · Gate: mer
 
 Você audita **evidência**, não a narrativa do PR. O resultado é um relatório único, publicado como comentário no PR, com uma ação recomendada. Até o passo 13, esta skill **não altera o PR**: não faz push, não edita o PR nem a issue, não aprova, não faz merge. A única exceção é o passo 14, que só existe com pedido explícito de merge do Bardi na conversa.
 
-Funciona igual em qualquer agente (Claude, Codex): só usa `git`, `gh`, o shell e leitura de arquivos, em sequência, por um agente só. Se o seu agente tiver subagentes, você pode paralelizar a leitura dos eixos, mas nada aqui depende disso.
+Funciona em qualquer agente: só `git`, `gh`, shell e leitura de arquivos. Paralelizar a leitura dos eixos com subagentes é opcional.
 
-Ordem fixa. Não pule etapa (o passo 14 só existe com pedido de merge, veja o passo 13); se uma não se aplica, diga por quê no relatório.
+Ordem fixa; não pule etapa (o passo 14 exige pedido de merge, passo 13). Etapa que não se aplica: diga por quê no relatório.
 
 1. Fronteira de confiança
 2. Fixar o alvo (e vários PRs)
@@ -125,7 +125,7 @@ Alegação `não verificada` nunca conta a favor do merge. O registro vai inteir
 
 ## 4. Gate de mudança hostil (estático)
 
-Antes de executar **qualquer** coisa do PR, percorra o diff inteiro (`git diff "$BASE_SHA...$HEAD_SHA"`), não só o `--stat`. Comandos úteis:
+Antes de executar **qualquer** coisa do PR, percorra o diff inteiro (`git diff "$BASE_SHA...$HEAD_SHA"`), não só o `--stat`. Na primeira auditoria, **leia todo arquivo do diff**, não só os sensíveis: código sem uso aparece só na leitura completa. Arquivo não lido vai no relatório como `não lido` e impede `merge como está`. Comandos úteis:
 
 ```bash
 git diff --name-status "$BASE_SHA...$HEAD_SHA"
@@ -366,13 +366,13 @@ Todo achado recebe exatamente uma severidade:
 ## 11. Ação recomendada
 
 Uma só, com a justificativa em uma ou duas linhas:
-- `merge como está`: trust gate livre, gates documentados executados e verdes no head auditado, nenhum CRITICAL, BLOCKING ou UNCERTAIN de segurança/qualidade, eixo Spec sem divergência;
+- `merge como está`: trust gate livre, gates documentados executados e verdes no head auditado, todo arquivo do diff lido (passo 4), nenhum CRITICAL, BLOCKING ou UNCERTAIN de segurança/qualidade, eixo Spec sem divergência;
 - `ajustar antes do merge`: há BLOCKING (ou UNCERTAIN que pesa como BLOCKING) corrigível; diga o ajuste mínimo (ex.: trocar `Closes` por `Refs` e listar o que falta);
 - `perguntar ao autor`: falta informação que só o autor tem, e sem ela não dá para classificar;
 - `decisão do Bardi`: PR de prompt com regressão exigida (`agent-notes.md`: completa; só `swarm-worker.md`: a tarefa 12; só `swarm.md` ou `swarm/*.md` não exige, #755 e #753) sem a saída dela, ou com ela recusada por cota (#484, eixo Standards). Não há achado a corrigir: falta a prova, e só o Bardi decide se o merge segue sem ela;
 - `não fazer merge`: há CRITICAL, ou a entrega não corresponde à issue.
 
-SHOULD-FIX e NIT não bloqueiam: viram sugestão, e o que ficar para depois vira issue (quem abre é quem pediu a auditoria, não esta skill).
+SHOULD-FIX e NIT não bloqueiam: viram sugestão; quem pediu a auditoria abre a issue, não esta skill.
 
 ## 12. Relatório
 
@@ -384,7 +384,7 @@ Escreva o relatório num arquivo temporário e publique **como comentário no PR
 REPORT_URL=$(gh pr comment <N> --body-file <arquivo>)   # o gh imprime o URL do comentário: guarde-o
 ```
 
-Guarde o `REPORT_URL` (e anote-o na conversa): é o único link válido do relatório, citado depois no passo 14 e na linha "relatório anterior" de uma reauditoria. Nunca escreva esse link à mão nem o reconstrua de memória; saída sem URL (comentário não publicado, alvo ref local) significa "sem link", não um valor inventado.
+Guarde o `REPORT_URL` (e anote-o na conversa): é o único link válido do relatório, citado depois no passo 14 e na linha "relatório anterior" de uma reauditoria. Nunca escreva esse link à mão; saída sem URL (alvo ref local) é "sem link".
 
 **Referências (#485, #582).** Antes de publicar, rode `oute-refcheck <arquivo do relatório>`, e no mesmo comando, encadeado com `&&`: `oute-refcheck <arquivo do relatório> && gh pr comment <N> --body-file <arquivo do relatório>`. O comando não publica se a saída do `oute-refcheck` tiver `quebrada` ou `nao-abre` (o `oute-refcheck` sai com código 1 nesses casos, e o `&&` para ali; corrija o relatório e rode o comando de novo). Referência de arquivo leva o caminho completo desde a raiz do repo (`docker/agent-studio/agent_studio/etapas.py:10@<sha>`), nunca o nome curto (`etapas.py`). Uma referência por item: cada `arquivo:linha` com o seu próprio `@sha`, nunca uma lista de linhas (`arquivo:10,12@sha`), que o `oute-refcheck` lê só até o primeiro número. Arquivo que existe só no head do PR (criado por ele) leva `@<sha12 do head>`; sem o `@sha`, o `oute-refcheck` procura o arquivo nos refs HEAD e origin/main, que não o têm, e a referência sai `quebrada`. Referência `quebrada` ou `nao-abre` (inclui caminho de `/tmp` e de scratchpad) é corrigida no relatório, ou declarada nele como "não abre" com o motivo; `nao-conferido` (gh fora do ar) é declarada "não conferida". O comando confere que a referência existe, não que ela sustenta a frase: isso é seu.
 
