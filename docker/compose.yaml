@@ -306,7 +306,7 @@ services:
     networks: [studio]
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:${OUTE_OTELCOL_VERSION:-0.161.0}
+    image: otel/opentelemetry-collector-contrib:${OUTE_OTELCOL_VERSION:-0.167.0}
     container_name: oute-otel-collector
     logging: *logging
     restart: unless-stopped
