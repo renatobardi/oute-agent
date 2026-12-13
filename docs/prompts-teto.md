@@ -8,15 +8,15 @@ Todo turno de toda sessão paga o texto destes arquivos, então eles não cresce
 | `docker/agent-notes.md` | 11700 | toda sessão (notas globais) |
 | `docker/swarm-worker.md` | 14900 | todo worker do swarm |
 | `docker/swarm.md` | 7200 | dispatcher, núcleo |
-| `docker/swarm/abertura.md` | 6400 | dispatcher, ao abrir sessões |
+| `docker/swarm/abertura.md` | 4500 | dispatcher, ao abrir sessões |
 | `docker/swarm/acompanhamento.md` | 10100 | dispatcher, o tempo todo |
 | `docker/swarm/auditoria.md` | 5600 | dispatcher, ao auditar e pedir merge |
 | `docker/swarm/casos.md` | 5500 | dispatcher, depois do merge e casos especiais |
 | `docker/swarm/dark.md` | 2600 | dispatcher da rodada `--dark`, o juiz (só nela, #842) |
-| `docker/swarm/fechamento.md` | 6900 | dispatcher, fechamento final |
-| `docker/swarm/kaizen.md` | 5800 | dispatcher, retrospectiva e issues kaizen |
+| `docker/swarm/fechamento.md` | 4300 | dispatcher, fechamento final |
+| `docker/swarm/kaizen.md` | 4300 | dispatcher, retrospectiva e issues kaizen |
 | `docker/swarm/merge.md` | 6100 | dispatcher, ao executar o merge |
-| `docker/swarm/pagina.md` | 4700 | dispatcher, ao publicar uma etapa na página |
+| `docker/swarm/pagina.md` | 3400 | dispatcher, ao publicar uma etapa na página |
 | `docker/swarm/triagem.md` | 7600 | dispatcher, na triagem |
 
 ## Regras
