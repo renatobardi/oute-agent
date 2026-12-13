@@ -690,7 +690,7 @@ echo : > "$FAKE/on-sleep-6"
 nwatch
 check "939 sem PR: pendência aos 11 min (padrão novo)"   [ "$(pend_events | head -1)" == "[pendencia] 1 parada(s) há 11 min ou mais, sem mudança: #7 foo: done sem PR" ]
 check "939 sem PR: repete aos 41 min (30 min depois)"    [ "$(pend_events | sed -n 2p)" == "[pendencia] 1 parada(s) há 41 min ou mais, sem mudança: #7 foo: done sem PR" ]
-check "939 sem PR: uma cobrança só, à aba da sessão"     [ "$(tells | wc -l | tr -d ' ')" -eq 1 ] && [ "$(tells | cut -f1)" == "7-foo" ]
+check "939 sem PR: uma cobrança só, à aba da sessão"     bash -c '[ "$(wc -l <<<"$1" | tr -d " ")" -eq 1 ] && [ "$(cut -f1 <<<"$1")" == "7-foo" ]' _ "$(tells)"
 check "939 sem PR: a mensagem manda abrir o PR ou BLOQUEADO" bash -c 'grep -qF "parada sem PR há 11 min" <<<"$1" && grep -qF "PRONTO #7" <<<"$1" && grep -qF "BLOQUEADO #7" <<<"$1"' _ "$(tells)"
 check "939 sem PR: a mensagem cabe no limite do tell (700)" [ "$(tells | cut -f2 | wc -c)" -le 700 ]
 check "939 sem PR: evento [cobranca] no log"             [ "$(cob_events)" == "[cobranca] #7 foo: parada sem PR há 11 min; tell de retomada enviado" ]
@@ -702,7 +702,7 @@ clock "$T0"
 hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 720))
 echo : > "$FAKE/on-sleep-3"
 nwatch
-check "939 CI: cobrança de correção à sessão do PR"       [ "$(tells | wc -l | tr -d ' ')" -ge 1 ] && grep -qF "o CI do PR #12 está vermelho" <<<"$(tells)"
+check "939 CI: cobrança de correção à sessão do PR"       grep -qF "o CI do PR #12 está vermelho" <<<"$(tells)"
 check "939 CI: a mensagem cita o check"                   grep -qF "(lint)" <<<"$(tells)"
 check "939 CI: evento [cobranca] do CI"                   grep -qxF "[cobranca] #7 foo: CI vermelho no PR #12 há 12 min; tell de retomada enviado" <<<"$(cob_events)"
 
