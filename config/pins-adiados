@@ -1,0 +1,4 @@
+# Pins atrasados de propósito: o scripts/pins-check os mostra como ADIADO e não falha por eles (#923).
+# Uma linha por produto, com o nome da coluna "produto" do pins-check: `<produto> <motivo>`. Tire a linha quando atualizar.
+duckdb #920, adiado pelo Bardi (2026-12-13)
+surrealdb #921, adiado pelo Bardi (2026-12-13)

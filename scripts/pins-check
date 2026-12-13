@@ -3,10 +3,14 @@
 # docker/agent-studio/requirements.in) ao lado da versão estável publicada, para a release (#923).
 # Só lê metadados públicos (npm, PyPI, releases do GitHub), sem token. Não confere sha256: os de claude/codex são
 # do scripts/agent-pins; os dos binários se conferem no build (sha256sum -c).
-# Uso: scripts/pins-check            saída 0 = tudo na estável; 1 = algum pin atrasado; 2 = erro (rede, pin ausente)
+# Uso: scripts/pins-check            saída 0 = tudo na estável (ou adiado); 1 = algum pin atrasado; 2 = erro (rede, pin ausente)
 # Fontes trocáveis por ambiente (os testes apontam para fixtures em file://):
 #   PINS_NPM (https://registry.npmjs.org), PINS_PYPI (https://pypi.org/pypi), PINS_GH (https://api.github.com/repos)
 #   e PINS_ROOT (a raiz do repo cujos arquivos são lidos)
+# PINS_GH_TOKEN (opcional; o job agendado do CI usa): vai no cabeçalho das consultas ao GitHub, pela entrada padrão do
+#   curl (nunca na linha de comando), para não cair no limite de consultas sem token.
+# Adiados (config/pins-adiados, ou PINS_ADIADOS): produto atrasado de propósito sai como ADIADO, com o motivo, e não
+#   muda o código de saída. Uma linha por produto: `<produto> <motivo>`; linha com # no começo é comentário.
 # Precisa de curl e jq. Roda também no bash 3.2 do macOS.
 set -euo pipefail
 ROOT="${PINS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -16,6 +20,7 @@ REQ="$ROOT/docker/agent-studio/requirements.in"
 NPM="${PINS_NPM:-https://registry.npmjs.org}"
 PYPI="${PINS_PYPI:-https://pypi.org/pypi}"
 GH="${PINS_GH:-https://api.github.com/repos}"
+ADIADOS="${PINS_ADIADOS:-$ROOT/config/pins-adiados}"
 
 die() {
   echo "pins-check: $*" >&2
@@ -25,8 +30,18 @@ die() {
 command -v jq >/dev/null 2>&1 || die "precisa de jq"
 get() {
   local url="$1"
+  if [[ -n "${PINS_GH_TOKEN:-}" && "$url" == "$GH/"* ]]; then
+    printf 'Authorization: Bearer %s\n' "$PINS_GH_TOKEN" | curl -fsSL --proto '=https,file' -H @- "$url"
+    return $?
+  fi
   curl -fsSL --proto '=https,file' "$url"
   return $?
+}
+adiado() { # produto -> o motivo, se está em $ADIADOS (vazio se não)
+  local nome="$1"
+  [[ -f "$ADIADOS" ]] || return 0
+  awk -v p="$nome" '$1 == p && $1 !~ /^#/ { $1 = ""; sub(/^ +/, ""); print (length($0) ? $0 : "adiado"); exit }' "$ADIADOS"
+  return 0
 }
 
 # versão atual: ARG do Dockerfile, default do compose (${VAR:-x}) ou pino exato do requirements.in
@@ -78,7 +93,13 @@ linha() { # nome, atual, estável
   elif [[ "$atual" == "$estavel" ]]; then
     printf '%-10s %-28s %-14s %s\n' "ok" "$nome" "$atual" "$estavel"
   else
-    printf '%-10s %-28s %-14s %s\n' "ATRASADO" "$nome" "$atual" "$estavel"; [[ "$rc" -eq 2 ]] || rc=1
+    local motivo
+    motivo="$(adiado "$nome")"
+    if [[ -n "$motivo" ]]; then
+      printf '%-10s %-28s %-14s %s (%s)\n' "ADIADO" "$nome" "$atual" "$estavel" "$motivo"
+    else
+      printf '%-10s %-28s %-14s %s\n' "ATRASADO" "$nome" "$atual" "$estavel"; [[ "$rc" -eq 2 ]] || rc=1
+    fi
   fi
   return 0
 }

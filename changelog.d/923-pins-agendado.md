@@ -1,0 +1,2 @@
+### Added
+- **`pins-check` semanal e pins adiados** (#923). `config/pins-adiados` lista o que fica atrasado de propósito (hoje DuckDB #920 e SurrealDB #921): sai `ADIADO`, com o motivo, sem mudar o código de saída. `PINS_GH_TOKEN` (opcional) vai no cabeçalho das consultas ao GitHub, pela entrada do curl. O workflow `pins` roda toda segunda e mantém uma issue `pins atrasados (pins-check)`, fechada quando tudo volta à estável. Não precisa de release (script, config e CI).
