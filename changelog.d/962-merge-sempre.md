@@ -1,0 +1,2 @@
+### Changed
+- **Merge autônomo sempre** (#962). A autorização permanente de merge vale desde a abertura de toda rodada, também quando o merge na `main` publica em produção, e não entra mais nas opções da triagem. Continuam as condições (`merge como está`, CI verde no head auditado, sem conflito, head igual) e a ressalva dos PRs que mudam `docker/agent-notes.md` ou `docker/swarm-worker.md` sem a regressão. A triagem segue esperando o ok do Bardi. **Precisa de release** (prompts do swarm vão na imagem).
