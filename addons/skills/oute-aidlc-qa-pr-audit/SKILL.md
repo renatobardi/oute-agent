@@ -206,12 +206,18 @@ Nunca `rm -rf` com `$(…)` nem glob em `/tmp` (`/tmp/tmp.*`).
 - modo `100755` nos executáveis: `bash scripts/exec-files` e `git ls-files -s` no head;
 - para `scripts/oute`: o caminho do Mac (bash 3.2, sem `mapfile`, `timeout`, `${var,,}`), por leitura ou com um bash 3.2, se houver.
 
+**Tempo da auditoria (#961).** Uma auditoria de PR de interface levava 17 a 32 min, quase tudo refazendo o que já estava feito:
+- **O que o CI do head já fez não se repete.** Gate que o CI rodou e passou no `HEAD_SHA` (abaixo, "CI do head") não roda de novo aqui: cite o check. Rode só o que o CI não cobre (o teste novo contra a base, abaixo; gate documentado que o CI não roda) e o que o PR afirma sem check. CI ainda rodando: siga a leitura e confira o resultado antes do relatório; o merge exige o CI verde de qualquer jeito.
+- **Ferramentas da imagem e caches do home.** Go e Postgres vêm da imagem (`go`, `initdb`, `pg_ctl`): nunca baixe toolchain nem Postgres embutido. No `env -i`, passe os caches (caminhos, não segredos): `GOPATH="$HOME/go" GOCACHE="$HOME/.cache/go-build" npm_config_cache="$HOME/.npm" PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"`.
+- **Verificação visual só com motivo.** Confira as capturas e o texto do PR contra o diff. Navegador (Playwright) só para um achado concreto que a leitura não resolve, ou para comportamento visual que o PR afirma sem captura: uma página, um estado, sem subir a base para comparar.
+- **Reauditoria:** só o delta (passo 2). O que passou no head anterior e não mudou não roda de novo.
+
 Regras de execução:
 - **sem segredos no ambiente:** rode cada gate com ambiente limpo, por exemplo `env -i HOME="$AUD/home" PATH="$PATH" LANG=C.UTF-8 bash -c '<gate>' </dev/null`. Nunca com `GH_TOKEN`, `agent_env` ou credencial de nuvem no ambiente. O `env -i` **não isola o sistema de arquivos**: o gate roda como o mesmo usuário e lê qualquer caminho absoluto que ele lê (`~/.config`, `~/.ssh`, `/run/secrets`, o `agent_env` montado). Por isso só execute depois do passo 4 `livre`, e nunca descreva o gate como "isolado" ou "sem acesso a segredos" no relatório;
 - **stdin fechado e ambiente que não se imprime (#821, L1):** todo gate roda com `</dev/null`, e todo prompt de subagente leva o bloco abaixo. Na reauditoria do PR #813, um subagente rodou um comando que imprimiu o ambiente do processo sob `env -i`: o `~/.bashrc` carregou o `~/.oute_env` e valores de duas chaves de API saíram na saída da ferramenta (https://github.com/renatobardi/oute-agent/pull/813#issuecomment-6116636670). Texto a copiar no prompt de cada subagente (e vale para os seus próprios comandos):
 
   > Você pode rodar só o que está nesta lista, e cada comando leva `</dev/null`. Vale para você e para cada subagente:
-  > - o gate do passo 6, `env -i HOME="$AUD/home" PATH="$PATH" LANG=C.UTF-8 bash -c '<gate>' </dev/null` (o `env -i` só com um comando depois, nunca sozinho), e `bash -n <script>`;
+  > - o gate do passo 6, `env -i HOME="$AUD/home" PATH="$PATH" LANG=C.UTF-8 [as variáveis de cache do passo 6] bash -c '<gate>' </dev/null` (o `env -i` só com um comando depois, nunca sozinho), e `bash -n <script>`;
   > - `python3 -I scripts/changelog check` e `bash scripts/exec-files`, dentro da worktree da auditoria;
   > - `git` de leitura e de worktree: `diff`, `log`, `show`, `status`, `grep`, `ls-files`, `rev-parse`, `merge-base`, `fetch origin`, `worktree add/remove` dos caminhos de `$AUD`, e `checkout <sha> -- <arquivo de teste>` dentro da worktree da base;
   > - `gh` de leitura: `gh pr view`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh api` só com GET; `gh pr comment` só para publicar o relatório (passo 12);
@@ -311,19 +317,7 @@ Regras duras do oute-agent que costumam aparecer (confira no AGENTS.md da base; 
 - duplicação colada de um trecho que já existe no repo, em vez de reusar;
 - **filtro de segurança por lista de barrados** sobre texto de comando (o classificador recusa o que está numa lista de padrões proibidos): o padrão é lista de permitidos, e a de barrados é BLOCKING (#821, L2; motivo no `oute-aidlc-build-implement`), salvo se o repo endossa a de barrados.
 
-**Code smells (julgamento).** A linha de base abaixo vale mesmo quando o repo não documenta nada, com duas regras: **a regra do repo vence** (se o repo endossa algo que a lista marcaria, suprima o smell) e **smell é sempre julgamento** (`possível <smell>`, nunca violação dura, no máximo SHOULD-FIX). Cada item: o que é → como corrigir. Adaptado e traduzido do code-review de Matt Pocock (MIT), que parte dos smells de Fowler (_Refactoring_, cap. 3):
-- **Nome misterioso:** função, variável ou tipo cujo nome não diz o que faz ou guarda. → renomear; se nenhum nome honesto aparece, o desenho está confuso.
-- **Código duplicado:** a mesma forma de lógica em mais de um trecho ou arquivo da mudança. → extrair a forma comum e chamar dos dois lados.
-- **Inveja de dados:** função que mexe mais nos dados de outro objeto do que nos seus. → levar a função para junto dos dados.
-- **Aglomerado de dados:** os mesmos campos ou parâmetros sempre viajando juntos. → juntar num tipo e passar o tipo.
-- **Obsessão por primitivos:** string ou número fazendo papel de um conceito do domínio. → dar ao conceito um tipo pequeno próprio.
-- **Switches repetidos:** o mesmo `case`/cascata de `if` sobre o mesmo valor em vários pontos. → uma tabela ou polimorfismo compartilhado.
-- **Cirurgia com espingarda:** uma mudança lógica espalhada em edições por muitos arquivos. → juntar num módulo o que muda junto.
-- **Mudança divergente:** um arquivo editado por vários motivos sem relação. → dividir para que cada módulo mude por um motivo.
-- **Generalidade especulativa:** abstração, parâmetro ou gancho para uma necessidade que a spec não tem. → apagar e simplificar até a necessidade aparecer. (Se o não-uso é comprovado por grep, é slop, não smell.)
-- **Cadeia de mensagens:** navegação longa `a.b().c().d()` da qual quem chama não deveria depender. → esconder o caminho atrás de uma função no primeiro objeto.
-- **Intermediário:** função ou módulo que quase só repassa a chamada. → cortar e chamar o alvo direto.
-- **Herança recusada:** implementação que ignora ou sobrescreve quase tudo que herda. → trocar herança por composição.
+**Code smells (julgamento):** a lista e as duas regras (a do repo vence; smell é sempre julgamento, no máximo SHOULD-FIX) estão em `smells.md`, nesta pasta; leia quando o diff tiver código de produção.
 
 **Regressão dos agentes (#484, #755).** Vale por arquivo que o PR muda (`gh pr diff <N> --name-only`): muda `docker/agent-notes.md` = regressão completa (as 13 tarefas); muda `docker/swarm-worker.md` e não o `docker/agent-notes.md` = só a tarefa 12 (`oute-regression --task closes-refs`), em Haiku e em Sonnet; muda só `docker/swarm.md` ou `docker/swarm/*.md` (#753) = não exigida, porque nenhuma tarefa carrega o arquivo (conferir a linha dela no corpo; PR que muda só esse arquivo sem a seção **não** vai para `decisão do Bardi` por isso; a falta da linha do motivo no corpo é NIT). A regra do `docker/swarm-worker.md` manda rodar `oute-regression` antes de abrir o PR e pôr a saída no corpo, na seção `## Regressão dos agentes`. Confira:
 - a seção existe e traz a saída do comando: a linha `oute-regression <run> · …`, uma linha por tarefa e modelo, `resultado:`, `repetições:` e `custo por execução`;
