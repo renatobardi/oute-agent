@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.23] - 2026-12-14
+
+### Added
+- **Go e Postgres na imagem** (#961): `golang-go` com `GOTOOLCHAIN=auto` no `go.env` (a versão do `go.mod` vem do proxy do Go, conferida pelo sumdb, para o `~/go` do volume) e os binários do Postgres (`initdb`, `pg_ctl`, `postgres`) no PATH, sem serviço. **Precisa de release** (`docker/Dockerfile`, a skill e o `swarm-worker.md` vão na imagem).
+
+### Changed
+- **Auditoria mais curta** (#961). A `oute-aidlc-qa-pr-audit` não roda de novo o gate que o CI do head já passou, usa Go e Postgres da imagem e os caches do home (Go, npm, Playwright) no `env -i`, abre navegador só para achado concreto ou comportamento visual sem captura (sem subir a base para comparar) e reaudita só o delta. A lista de code smells foi para `smells.md`, lida sob demanda. Nas rodadas de 14/12, a auditoria de PR de interface levava 17 a 32 min, quase tudo instalando ferramentas e refazendo a verificação visual.
+- **Merge autônomo sempre** (#962). A autorização permanente de merge vale desde a abertura de toda rodada, também quando o merge na `main` publica em produção, e não entra mais nas opções da triagem. Continuam as condições (`merge como está`, CI verde no head auditado, sem conflito, head igual) e a ressalva dos PRs que mudam `docker/agent-notes.md` ou `docker/swarm-worker.md` sem a regressão. A triagem segue esperando o ok do Bardi. **Precisa de release** (prompts do swarm vão na imagem).
+- **Lições e limpeza sem pergunta** (#963). Na retrospectiva, cada lição segue a sua sugestão (`issue` ou `issue+sessão`) sem esperar a escolha do Bardi, que muda ou descarta depois; no fechamento, o `oute-task clean --yes` roda sem pergunta (a autorização da rodada já o cobria). **Precisa de release** (prompts do swarm vão na imagem).
+
 ## [0.8.22] - 2026-12-14
 
 ### Added
