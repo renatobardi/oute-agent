@@ -335,6 +335,7 @@ check "949: §3: [prazo]: segue a recomendação reversível, fecha a pergunta e
 check "949: §3: auditoria começa com a sessão parada, sem esperar o CI; merge exige CI verde no head auditado" grep -qF -- 'audite o PR** assim que a sessão parar com ele, em segundo plano, **sem esperar o CI** (#949): o merge exige CI verde no head auditado; CI vermelho vai junto no `tell` do ajuste.' "$D"
 check "952: §3: [repasse] é tipo de evento e vale como mensagem do Bardi" grep -qF -- '`[repasse]` (o Bardi escreveu no pane de uma sessão: vale como mensagem dele a você, #952)' "$D"
 check "963: fechamento: clean --yes sem perguntar" grep -qF -- '`oute-task clean` (simulação) → `oute-task clean --yes`, sem perguntar (autorização da rodada, #963).' "$D"
+check "969: fechamento: Falta de build vira issue nova e a original fecha, sem perguntar" grep -qF -- 'Com item de `build` no `## Falta`, **sem perguntar (#969)**: issue nova com esses itens (link à original e ao PR) e a original fechada apontando para ela.' "$D"
 guarda_check
 guarda_stop
 check_end
