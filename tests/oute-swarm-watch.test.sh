@@ -461,6 +461,18 @@ OUTE_WATCH_CLOCK="$FAKE/clock" watch
 check "muda: nada antes de 30 min da última mudança"     [ -z "$(grep -F '[pendencia]' "$FAKE/log.p4")" ]
 check "muda: sai com o check vermelho, contado da mudança" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto, CI vermelho: lint" ]
 
+# 951. head novo (push) zera o relógio do PR aberto: push aos 25 min, nada aos 31 (só 6 min do push), sai aos 56 contado do push
+CASE=pendhead; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
+clock "$T0"
+hook 1 $((T0 + 1500)) "fake-pr $B OPEN"
+hook 2 $((T0 + 1860)) 'cp "$STATE/log" "$FAKE/log.p3" 2>/dev/null || : > "$FAKE/log.p3"'
+hook 3 $((T0 + 3360))
+echo : > "$FAKE/on-sleep-4"
+OUTE_WATCH_CLOCK="$FAKE/clock" watch
+check "951 head novo: nada 6 min depois do push"           [ -z "$(grep -F '[pendencia]' "$FAKE/log.p3")" ]
+check "951 head novo: sai contado do push, sem o sha na linha" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto" ]
+
 # sessão done sem PR sai; PR mergeado com a sessão done, e sessão working sem PR, não são pendência
 CASE=pendsessao; round "$CASE"
 clock "$T0"
@@ -547,9 +559,13 @@ FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 echo "$(date -u +%FT%TZ) pergunta PR #12: mergear agora? 1 sim 2 não" >> "$STATE/log"
 hook 1 $((T0 + 1860)); hook 2 $((T0 + 2100)) 'echo "$(date -u +%FT%TZ) resposta" >> "$STATE/log"'
-echo : > "$FAKE/on-sleep-3"
+hook 3 $((T0 + 2400)) 'cp "$STATE/log" "$FAKE/log.p4" 2>/dev/null || : > "$FAKE/log.p4"'
+hook 4 $((T0 + 3960))
+echo : > "$FAKE/on-sleep-5"
 OUTE_WATCH_CLOCK="$FAKE/clock" watch
-check "L4 pergunta respondida: a pendência volta a sair, com o relógio de antes" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 35 min ou mais, sem mudança: PR #12 aberto" ]
+# #951: o relógio fica parado enquanto a pergunta está aberta e conta da resposta (antes saía logo, com a idade da noite)
+check "951 pergunta respondida: nada logo depois da resposta" [ -z "$(grep -F '[pendencia]' "$FAKE/log.p4")" ]
+check "951 pergunta respondida: sai contado da resposta"   [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto" ]
 
 # 874 (lesson 3). A stopped session whose branch (in worktree <repo>-<slug>) has an open PR gets no `sem PR` and no `done sem PR`
 # pending line, even when the branch name does not carry the session's issue number (the event reads `PR #n open`)

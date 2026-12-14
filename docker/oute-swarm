@@ -1495,7 +1495,7 @@ w_check_merged_issues() {
 # pendência parada (#766, da #767): PR aberto, CI vermelho em PR aberto, sessão parada sem PR ou `tell` não entregue que ficam 10 minutos sem
 # mudar (OUTE_WATCH_STALL_S, em segundos, padrão 600; era 1800 até a #939). Sem modelo: o dispatcher não acorda para conferir, e o `watch` entrega
 # uma linha só, `[pendencia]`, com tudo o que está parado. O estado de cada pendência é `pend|<id>` = `<estado>|<desde, epoch>`;
-# mudou o estado, o relógio recomeça. A linha sai uma vez e volta no máximo a cada 30 min (OUTE_WATCH_PEND_REPEAT_S, padrão 1800;
+# mudou o estado (no PR, também o head: push novo, #951), o relógio recomeça. A linha sai uma vez e volta no máximo a cada 30 min (OUTE_WATCH_PEND_REPEAT_S, padrão 1800;
 # foi 7200 da kaizen swarm-1027-0802 até a #939) enquanto houver pendência parada (`pendemit`); a 1ª passada
 # da rodada não emite. Sem pendência, ou nenhuma parada o bastante, nada sai.
 # Cobrança (#939, OUTE_WATCH_NUDGE, padrão 1; 0 desliga): sem esperar o dispatcher, o watch manda um `tell` à sessão parada
@@ -1577,8 +1577,8 @@ w_nudge() {
   return 0
 }
 w_stalled() {
-  local quiet="$1" stall="${OUTE_WATCH_STALL_S:-600}" rep="${OUTE_WATCH_PEND_REPEAT_S:-1800}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr
-  local -A cur=() refs=() owner=() why=()
+  local quiet="$1" stall="${OUTE_WATCH_STALL_S:-600}" rep="${OUTE_WATCH_PEND_REPEAT_S:-1800}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr held
+  local -A cur=() refs=() owner=() why=() sig=()
   [[ "$stall" =~ ^[0-9]+$ ]] || stall=600
   [[ "$rep" =~ ^[0-9]+$ ]] || rep=1800
   now="$(w_now)"
@@ -1592,6 +1592,7 @@ w_stalled() {
         done
         [[ "${W_CUR[merge|$pr]:-}" != conflict ]] || st+=", em conflito"
         cur["pr|$pr"]="PR $(w_ref "$pr") $st"; refs["pr|$pr"]="$(w_ref "$pr")"
+        sig["pr|$pr"]="${cur["pr|$pr"]} @${W_CUR[head|$pr]:-}"   # head novo recomeça o relógio (#951)
         if [[ "$st" == *"CI vermelho"* ]]; then
           iid="${k#pr|"$pr"|}"; owner["pr|$pr"]="$(w_owner "$iid")"; why["pr|$pr"]="ci|$pr|${st#aberto, CI vermelho: }"
         fi ;;
@@ -1614,11 +1615,13 @@ w_stalled() {
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     old="${W_PREV[pend|$id]:-}"; since="${old##*|}"; old="${old%|*}"
-    [[ -n "${W_PREV[pend|$id]:-}" && "$old" == "${cur[$id]}" && "$since" =~ ^[0-9]+$ ]] || since="$now"
-    W_CUR["pend|$id"]="${cur[$id]}|$since"
+    [[ -n "${W_PREV[pend|$id]:-}" && "$old" == "${sig[$id]:-${cur[$id]}}" && "$since" =~ ^[0-9]+$ ]] || since="$now"
+    # item com pergunta ao Bardi ainda sem resposta espera o Bardi: não entra como parada (#821, L4), e o relógio fica parado
+    # nela: depois da resposta conta da resposta, não da noite inteira (#951)
+    held=0; w_pergunta_cita "$ask" "${refs[$id]:-}" "$rr" && held=1
+    (( held )) || W_CUR["pend|$id"]="${sig[$id]:-${cur[$id]}}|$since"
     age=$(( now - since ))
-    # item com pergunta ao Bardi ainda sem resposta espera o Bardi: não entra como parada (#821, L4). O relógio segue contando
-    if (( age >= stall )) && ! w_pergunta_cita "$ask" "${refs[$id]:-}" "$rr"; then
+    if (( age >= stall && ! held )); then
       desc+="${desc:+; }${cur[$id]}"; n=$((n + 1))
       (( age <= oldest )) || oldest="$age"
       (( quiet )) || [[ -z "${owner[$id]:-}" ]] || w_nudge "$id" "${owner[$id]}" "${why[$id]}" "$since" "$age"
