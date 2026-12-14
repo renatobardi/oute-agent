@@ -1647,9 +1647,24 @@ w_prazo() {
              "$W_STATE/log" 2>/dev/null | sort -n || true)
   return 0
 }
+# w_em_auditoria <PR #n>: 0 se uma linha `subagente` do log, de até OUTE_WATCH_AUDIT_S (padrão 900; 0 desliga) atrás no relógio
+# do watch, cita o PR (#968): o dispatcher está auditando, e o PR não está parado
+w_em_auditoria() {
+  local ref="$1"
+  local lim="${OUTE_WATCH_AUDIT_S:-900}" now t e
+  [[ "$lim" =~ ^[0-9]+$ ]] || lim=900
+  (( lim > 0 )) || return 1
+  now="$(w_now)"
+  while IFS= read -r t; do
+    e="$(date -u -d "$t" +%s 2>/dev/null)" || continue
+    (( now - e <= lim )) && return 0
+  done < <(awk -v r="$ref" '$2 == "subagente" { l = $0; sub(/^[^ ]+ subagente /, "", l); if (match(l, r "([^0-9]|$)")) print $1 }' \
+             "$W_STATE/log" 2>/dev/null || true)
+  return 1
+}
 w_stalled() {
   local quiet="$1" stall="${OUTE_WATCH_STALL_S:-180}" rep="${OUTE_WATCH_PEND_REPEAT_S:-600}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr held
-  local -A cur=() refs=() owner=() why=() sig=()
+  local -A cur=() refs=() owner=() why=() sig=() held_pr=()
   [[ "$stall" =~ ^[0-9]+$ ]] || stall=180
   [[ "$rep" =~ ^[0-9]+$ ]] || rep=600
   now="$(w_now)"
@@ -1664,6 +1679,9 @@ w_stalled() {
         [[ "${W_CUR[merge|$pr]:-}" != conflict ]] || st+=", em conflito"
         cur["pr|$pr"]="PR $(w_ref "$pr") $st"; refs["pr|$pr"]="$(w_ref "$pr")"
         sig["pr|$pr"]="${cur["pr|$pr"]} @${W_CUR[head|$pr]:-}"   # head novo recomeça o relógio (#951)
+        # #968: sessão do PR trabalhando, ou auditoria do PR em andamento, não é PR parado
+        iid="${k#pr|"$pr"|}"; slug="$(w_owner "$iid")"
+        if [[ -n "$slug" && "${W_CUR[agent|$slug]:-}" == working ]] || w_em_auditoria "$(w_ref "$pr")"; then held_pr["pr|$pr"]=1; fi
         if [[ "$st" == *"CI vermelho"* ]]; then
           iid="${k#pr|"$pr"|}"; owner["pr|$pr"]="$(w_owner "$iid")"; why["pr|$pr"]="ci|$pr|${st#aberto, CI vermelho: }"
         fi ;;
@@ -1690,6 +1708,7 @@ w_stalled() {
     # item com pergunta ao Bardi ainda sem resposta espera o Bardi: não entra como parada (#821, L4), e o relógio fica parado
     # nela: depois da resposta conta da resposta, não da noite inteira (#951)
     held=0; w_pergunta_cita "$ask" "${refs[$id]:-}" "$rr" && held=1
+    [[ -z "${held_pr[$id]:-}" ]] || held=1   # #968: sessão trabalhando ou auditoria em andamento
     (( held )) || W_CUR["pend|$id"]="${sig[$id]:-${cur[$id]}}|$since"
     age=$(( now - since ))
     if (( age >= stall && ! held )); then
