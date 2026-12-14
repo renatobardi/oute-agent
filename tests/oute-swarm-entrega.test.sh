@@ -126,6 +126,33 @@ for st in idle blocked; do
   check "sessão $st sem PR, parada, sai na pendência"     [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: #7 foo: $st sem PR" ]
 done
 
+# ---------------------------------------------------------------- 953. dispatcher `working` só por subagente em background
+# o herdr diz working, mas o transcript do dispatcher Claude terminou o turno (turn_duration): entrega, sem ctrl+c. Com o turno
+# aberto (último registro é tool_use), adia como antes
+transcript() {
+  local fim="$1" d="$H/.claude/projects/-workspace--worktrees-x-repo-swarm-test"
+  mkdir -p "$d"
+  { echo '{"type":"user","message":{"role":"user","content":"x"}}'
+    echo '{"type":"assistant","message":{"stop_reason":"tool_use","content":[]}}'
+    if [[ "$fim" == fim ]]; then echo '{"type":"assistant","message":{"stop_reason":"end_turn","content":[]}}'
+      echo '{"type":"system","subtype":"turn_duration"}'; echo '{"type":"queue-operation"}'; fi; } > "$d/s.jsonl"
+  return 0
+}
+CASE=bg-fim; dround "$CASE"; ag working; transcript fim
+echo "$TABS_IDLE" > "$FAKE/on-sleep-1"
+wd
+check "953 turno encerrado: o evento chega ao dispatcher"  [ "$(texts)" -eq 1 -a "$(enters)" -eq 1 ]
+check "953 turno encerrado: sem ctrl+c"                    bash -c '! grep -q "send-keys w1:p0 ctrl+c" "$1"' _ "$FAKE/herdr.log"
+CASE=bg-turno; dround "$CASE"; ag working; transcript turno
+echo "$TABS_IDLE" > "$FAKE/on-sleep-1"
+wd
+check "953 turno aberto: nada digitado"                     [ "$(texts)" -eq 0 ]
+check "953 turno aberto: adiado como ocupado"              grep -qF "entrega adiada: dispatcher ocupado (working)" "$STATE/log"
+CASE=bg-sem; dround "$CASE"; ag working
+echo "$TABS_IDLE" > "$FAKE/on-sleep-1"
+wd
+check "953 sem transcript: adiado como ocupado"           [ "$(texts)" -eq 0 ]
+
 # ---------------------------------------------------------------- 4. entrega parada: alarme sem modelo
 # fila parada por 1 h: uma linha [aviso], só no log; quando sai, a volta também vai ao log
 CASE=alarme; dround "$CASE"; ag working

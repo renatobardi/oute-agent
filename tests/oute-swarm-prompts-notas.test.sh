@@ -53,15 +53,9 @@ sed -e 's/^docker volume rm oute-x$/echo rm oute-x/' "$EX" > "$TMP/canal-a.sh"
 grep -v -e '^# RESUMO' -e '^# CUIDADO:' -e '^# Faz:' "$TMP/canal-a.sh" > "$TMP/canal-b.sh"
 check "canal: com e sem os blocos o script dá a mesma saída (#480)" bash -c '[ "$(bash "$1" 2>&1)" == "$(bash "$2" 2>&1)" ] && [ -n "$(bash "$1" 2>&1)" ]' _ "$TMP/canal-a.sh" "$TMP/canal-b.sh"
 check "canal: bash -n no script com os blocos (#480)"             bash -n "$TMP/canal-a.sh"
-# 481. sessão em Haiku: a redação final para o Bardi vai a um subagente em Sonnet
-for f in "$W"; do b="$(basename "$f")"
-  check "haiku: $b manda a redação final a um subagente em Sonnet (#481)" grep -qF 'A sessão em Haiku passa a redação final a um subagente em Sonnet' "$f"
-  check "haiku: $b passa fatos e fontes ao subagente (#481)"        grep -qF 'Entrega a ele fatos, fontes e `docs/pt-controlado.md`' "$f"
-  check "haiku: $b confere o resultado contra os fatos (#481)"      grep -qF 'a sessão confere o texto do subagente contra os fatos' "$f"
-  check "haiku: $b diz como saber o próprio modelo (#481)"          grep -qF '**Modelo:** o id de "You are powered by the model named …"' "$f"
-  check "haiku: $b trata id desconhecido como Haiku (#481)"         grep -qF 'com `haiku`, ou sem id, é Haiku' "$f"
-  check "haiku: $b sem subagente publica e avisa (#481)"            grep -qF 'avisa, na primeira linha do texto, que ele saiu do Haiku' "$f"
-done
+# 481. sessão em Haiku: a redação final para o Bardi vai a um subagente em Sonnet. A regra mora nas notas (abaixo); a cópia do
+# swarm-worker.md saiu na #955 (a execução não usa Haiku desde a #939, e as notas valem para toda sessão)
+check "haiku: swarm-worker.md não repete a regra das notas (#955)" bash -c '! grep -qF "redação final" "$1"' _ "$W"
 check "haiku: notas mandam a redação final a um subagente em Sonnet (#481)" grep -qF 'Haiku hands the final wording to a Sonnet subagent (`Agent` tool, `model: "sonnet"`)' "$N"
 check "haiku: notas passam fatos, fontes e regras ao subagente (#481)" grep -qF 'giving it facts, sources and `docs/pt-controlado.md`' "$N"
 check "haiku: notas conferem o texto do subagente contra os fatos (#481)" grep -qF 'check its text against the facts: every number, condition and source must match, no new fact' "$N"

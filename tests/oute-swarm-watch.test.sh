@@ -578,6 +578,29 @@ brpr() {
     createdAt: "2026-06-01T00:00:00Z", url: "https://github.com/x/y/pull/31", statusCheckRollup: []}]' > "$FAKE/prs-repo.json"
   return 0
 }
+# 956: sessão sem issue (slug sem número) com PR no branch da worktree: o watch acompanha o PR (aberto, mergeado) e a
+# sessão parada com ele não vira "sem PR"
+cat > "$BIN/fake-semissue-pr" <<'SH'
+#!/usr/bin/env bash
+jq -n --arg s "$1" '[{number: 40, headRefName: "fix/levantar", headRefOid: "ddddddd", state: $s, mergeable: "MERGEABLE",
+  createdAt: "2026-06-01T00:00:00Z", url: "https://github.com/x/y/pull/40", statusCheckRollup: []}]' > "$FAKE/prs-repo.json"
+SH
+chmod +x "$BIN/fake-semissue-pr"
+CASE=semissue-pr; round "$CASE"
+printf 'levantar w1:p2 claude 2026-01-01T00:00:02Z w1:t2\n' >> "$STATE/spawned"
+git -C "$REPO" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+git -C "$REPO" worktree add -q -b fix/levantar "$TMP/$CASE/repo-levantar"
+FAKE="$FAKE" "$BIN/fake-tabs" '#7 foo=working' 'levantar=working'
+hook 1 $((T0 + 60)) "fake-semissue-pr OPEN; fake-tabs idle levantar=done"
+hook 2 $((T0 + 120)) "fake-semissue-pr MERGED"
+echo : > "$FAKE/on-sleep-3"
+clock "$T0"
+OUTE_WATCH_CLOCK="$FAKE/clock" watch
+check "956 sem issue: código 0"                            [ "$RC" -eq 0 ]
+check "956 sem issue: PR aberto com a sessão"              logged "[pr] PR #40 aberto (sessão levantar) https://github.com/x/y/pull/40"
+check "956 sem issue: sessão parada com o PR, não sem PR"  logged "[sessao] levantar: done (PR #40 open)"
+check "956 sem issue: PR mergeado com a sessão"            logged "[pr] PR #40 mergeado (sessão levantar)"
+
 CASE=brpr-aberto; round "$CASE"
 brpr OPEN fix/9-outro-nome
 clock "$T0"

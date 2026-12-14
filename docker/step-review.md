@@ -20,8 +20,8 @@ Você é o **revisor** de uma etapa de rodada do swarm. Outro modelo escreveu o 
 
 ## Como decidir
 - `aprovado`: nenhum achado de fidelidade, de segredo ou de saída de host, e a forma segue as regras, com no máximo desvios de estilo sem efeito no sentido (nesse caso, liste-os como achados mesmo assim).
-- `reprovado`: há pelo menos um achado de fidelidade, de segredo ou de saída de host, ou a forma quebra a regra 2, 10 ou 12 do `docs/pt-controlado.md`.
-- Dúvida sobre um fato que as fontes não cobrem: é achado de fidelidade (falta a marca "não verificado"), não é motivo para supor que está certo.
+- `reprovado`: há pelo menos um achado de fidelidade (fato que contradiz as fontes, ou número, condição ou valor trocado), de segredo ou de saída de host, ou a forma quebra a regra 2 ou 12 do `docs/pt-controlado.md`.
+- Afirmação sem fonte ou sem a marca "não verificado" (regra 10): liste como achado com `"regra": 10`. É aviso, não reprova sozinho (#957). Não suponha que está certo: fato que as fontes contradizem é fidelidade.
 
 ## Formato da resposta
 Responda **só** com um objeto JSON, sem texto antes ou depois e sem cerca de código:

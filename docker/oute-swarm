@@ -34,6 +34,8 @@
 #   oute-swarm ask "<pergunta curta>"               (usado pelo dispatcher) a rodada parou esperando uma decisão do Bardi:
 #                                                   grava `pergunta` no log e emite oute.swarm.round.asked (#386)
 #   oute-swarm answered                             o Bardi respondeu: grava `resposta` e emite oute.swarm.round.answered
+#   oute-swarm repassa "<texto>"                    (usado pela sessão, #952) o Bardi escreveu no pane dela o que era do dispatcher:
+#                                                   grava `repasse <sessão>: <texto>` no log; o watch entrega `[repasse]` ao dispatcher
 #   oute-swarm subagente "<para quê>"               (usado pelo dispatcher, #832) delegou trabalho a um subagente: grava `subagente` no log e
 #                                                   emite oute.swarm.round.subagent; o watch avisa. Modelo e custo vêm da telemetria
 #   oute-swarm step review <tipo> [--pr <n>]        (usado pelo dispatcher, #507) etapa = o texto que ele escreve para o Bardi, em
@@ -637,7 +639,7 @@ cmd_spawn() {
     die "limite da rodada atingido ($count/$max abertas); feche uma aba com oute-swarm close ou peça ao Bardi para liberar e use --force"
   fi
   # seletor (ADR-02, #219): o --agent (do spawn ou da rodada) e o --model são a escolha explícita; o resto vem da issue
-  # (label kaizen/docs, depois aidlc:<fase>; sem label de fase, o Jev classifica a instrução, que vai pelo stdin, #257;
+  # (label kaizen/docs, depois aidlc:<fase>; sem label de fase, build (#954; o Jev só fora do swarm, #257);
   # senão Sonnet). Resolvido aqui, uma vez, e entregue ao oute-task em
   # <slug>.select: o agente gravado no spawned é o que de fato abre. Sem oute-select, ou com ele falhando, a sessão
   # abre como antes (o agente pedido, ou claude, com o modelo dele); só argumento inválido (código 2) recusa o spawn
@@ -647,6 +649,7 @@ cmd_spawn() {
     [[ -n "$agent" || -n "$model" || -z "$prefer" ]] || sargs+=(--prefer "$prefer")
     [[ -z "$subscr" ]] || sargs+=(--subscription "$subscr")
     if [[ -n "$n" ]]; then sargs+=(--issue "$n"); else sargs+=(--task "$slug"); fi   # sem issue (#825): o seletor tira o número do slug
+    sargs+=(--fallback-phase build)   # worker implementa: sem label aidlc:<fase>, build, não o Jev (#954)
     sel="$(printf '%s' "$instr" | oute-select --json --repo "$main" --text-file - ${sargs[@]+"${sargs[@]}"})" || src=$?
     (( src != 2 )) || die "seletor recusou a sessão $slug (acima)"
     IFS='|' read -r s_agent s_model s_effort s_phase s_origin s_reserve s_sub < <(jq -r '[.agent, .model, .effort, .phase, .origin, .reserve, .subscription] | map(. // "" | tostring) | join("|")' <<<"$sel" 2>/dev/null) || true
@@ -1027,6 +1030,26 @@ cmd_answered() {
   echo "resposta registrada na rodada $(basename "$state")"
 }
 
+# #952: o Bardi escreveu no pane de uma sessão da rodada o que era para o dispatcher (resposta a uma pergunta, pedido de merge).
+# A sessão repassa o texto, que vai ao log como `repasse <sessão>: <texto>`, e o watch o entrega ao dispatcher como `[repasse]`.
+# Rodada pelo OUTE_SWARM_ROUND da sessão (o spawn põe), ou pelo OUTE_SWARM_ID; a sessão é a pasta da worktree
+cmd_repassa() {
+  local arg="${1:-}"
+  local text state r top slug s
+  [[ $# -eq 1 ]] || die 'uso: oute-swarm repassa "<o que o Bardi escreveu>"'
+  text="$(linha_texto "$arg")"
+  [[ -n "$text" ]] || die "texto vazio"
+  r="${OUTE_SWARM_ROUND:-${OUTE_SWARM_ID:-}}"
+  [[ -n "$r" && -f "$STATE_ROOT/$r/meta" ]] || die "sem rodada: rode na sessão aberta pelo oute-swarm spawn (OUTE_SWARM_ROUND)"
+  state="$STATE_ROOT/$r"
+  top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
+  slug=""
+  while read -r s _; do [[ -n "$s" && "${top##*/}" == *"-$s" ]] && { slug="$s"; break; }; done < <(cat "$state/spawned" 2>/dev/null)
+  slog "$state" "$(date -u +%FT%TZ) repasse ${slug:-sessão}: $text"
+  echo "repassado ao dispatcher da rodada $r"
+  return 0
+}
+
 # #832: o dispatcher delegou trabalho a um subagente (ex.: a auditoria do PR). O subagente roda dentro da sessão do dispatcher,
 # então esta linha é o aviso: o agent-studio mostra na rodada (oute.swarm.round.subagent) e o watch avisa. Grava só o motivo;
 # modelo e custo vêm da telemetria
@@ -1239,16 +1262,36 @@ tell_nao_entregue() {
   return 0
 }
 
+# w_sess_branches <repo> <repo da rodada> <pasta da rodada>: JSON [{b: branch, n: nome}] das sessões abertas sem issue (slug sem
+# número) do repo, pelo branch da worktree <repo>-<slug> (#956). Sem worktree ou sem branch, a sessão fica de fora
+w_sess_branches() {
+  local repo="$1"
+  local main="$2" state="$3" slug wt br out="[]" r
+  while read -r slug _ _ _ _ r _; do
+    [[ -n "$slug" && ! "${slug%%-*}" =~ ^[0-9]+$ ]] || continue
+    [[ "${r:-$main}" == "$repo" ]] || continue
+    ! is_closed "$state" "$slug" || continue
+    wt="$(basename "$repo")-$slug"
+    br="$(git -C "$repo" worktree list --porcelain 2>/dev/null | awk -v w="$wt" '
+          /^worktree / { p = $0; sub(/.*\//, "", p); on = (p == w) } on && !f && /^branch / { sub(/^branch refs\/heads\//, ""); print; f = 1 }')" || br=""
+    [[ -n "$br" ]] || continue
+    out="$(jq -c --arg b "$br" --arg n "$slug" '. + [{b: $b, n: $n}]' <<<"$out")" || return 1
+  done < <(cat "$state/spawned" 2>/dev/null)
+  printf '%s' "$out"
+  return 0
+}
 w_snapshot() {
   local state="$1" main="$2" since="$3" slug _p _a _ts tab repo label tabs kind num n st mg url name res all ns f id rc
-  local gh_ok=1 oid old cur k pend seen bn brc
+  local gh_ok=1 oid old cur k pend seen bn brc brs
   local -A prst=() prrepo=() srepo=()
   W_CUR=(); W_IID=()
   # abas e sessões: relidas do estado da rodada a cada passada (spawn/close depois de iniciado entram sozinhos)
   if tabs="$(herdr tab list 2>/dev/null)" && jq -e .result >/dev/null 2>&1 <<<"$tabs"; then
     while read -r slug _p _a _ts tab repo _ ssub; do
       [[ -n "$slug" ]] || continue
-      W_IID[$slug]="$(w_pfx "${repo:-$main}" "$main")${slug%%-*}"; srepo[$slug]="${repo:-$main}"
+      if [[ "${slug%%-*}" =~ ^[0-9]+$ ]]; then W_IID[$slug]="$(w_pfx "${repo:-$main}" "$main")${slug%%-*}"
+      else W_IID[$slug]="$(w_pfx "${repo:-$main}" "$main")$slug"; fi   # sessão sem issue (#956): o nome inteiro
+      srepo[$slug]="${repo:-$main}"
       if is_closed "$state" "$slug"; then W_CUR["tab|$slug"]=closed; continue; fi
       label="$(w_label "$slug")"
       # a aba pelo id gravado no spawn (se ainda tem o label) ou pelo label (ids mudam no restore do herdr)
@@ -1276,15 +1319,17 @@ w_snapshot() {
           | jq -Rsc 'split("\n") | map(select(. != ""))')" || { gh_ok=0; break; }
     seen="$(for k in "${!W_PREV[@]}"; do [[ "$k" == "pr|"* ]] || continue; k="${k#pr|}"; echo "${k%%|*}"; done \
             | jq -Rsc 'split("\n") | map(select(. != ""))')" || { gh_ok=0; break; }
+    brs="$(w_sess_branches "$repo" "$main" "$state")" || brs='[]'   # sessões sem issue (#956): o PR vem pelo branch da worktree
     if res="$(cd "$repo" && gh pr list --state all --limit 100 --json number,headRefName,headRefOid,state,mergeable,createdAt,url,statusCheckRollup 2>/dev/null)" \
-       && res="$(jq -r --arg since "$since" --argjson ns "$ns" --argjson seen "$seen" --arg pf "$(w_pfx "$repo" "$main")" '
+       && res="$(jq -r --arg since "$since" --argjson ns "$ns" --argjson seen "$seen" --argjson brs "$brs" --arg pf "$(w_pfx "$repo" "$main")" '
           def r: (.conclusion // "" | if . == "" then null else . end) // (.state // "") | ascii_upcase
                  | if test("^(SUCCESS|NEUTRAL|SKIPPED)$") then "pass"
                    elif test("^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE|STALE)$") then "fail"
                    else "pending" end;
           .[] | select((.createdAt // "") >= $since) | . as $p
-          | ($p.headRefName | split("/") | last | capture("^(?<n>[0-9]+)-").n) as $n
-          | select(any($ns[]; . == $n) or any($seen[]; . == "\($pf)\($p.number)"))
+          | ([$brs[] | select(.b == $p.headRefName) | .n] | first) as $bn
+          | ($bn // ($p.headRefName | split("/") | last | capture("^(?<n>[0-9]+)-").n)) as $n
+          | select($bn != null or any($ns[]; . == $n) or any($seen[]; . == "\($pf)\($p.number)"))
           | "pr\t\($pf)\($p.number)\t\($pf)\($n)\t\($p.state)\t\($p.mergeable // "UNKNOWN")\t\($p.url)\t\($p.headRefOid // "")",
             ([$p.statusCheckRollup[]? | {name: ((.name // .context // "?") | gsub("[\t\n|]"; " ")),
                                            t: (.completedAt // .startedAt // ""), r: r}]
@@ -1366,6 +1411,8 @@ w_snapshot() {
   fi
   # #832: cada linha `subagente` do log é uma chave `sub|<número da linha>`; o log só cresce, então o número não muda entre passadas
   while IFS=$'\t' read -r n t; do W_CUR["sub|$n"]="$t"; done < <(awk '$2 == "subagente" { sub(/^[^ ]+ subagente /, ""); print NR "\t" $0 }' "$W_STATE/log" 2>/dev/null || true)
+  # #952: repasse da sessão (o Bardi escreveu no pane dela): `rep|<número da linha>`, entregue uma vez ao dispatcher
+  while IFS=$'\t' read -r n t; do W_CUR["rep|$n"]="$t"; done < <(awk '$2 == "repasse" { sub(/^[^ ]+ repasse /, ""); print NR "\t" $0 }' "$W_STATE/log" 2>/dev/null || true)
   # canal de aprovação (de todos os agentes): pedido pendente em ~/outbox e resultado em ~/inbox
   for f in "$W_OUTBOX"/*.sh; do
     [[ -f "$f" ]] || continue
@@ -1415,11 +1462,13 @@ w_diff() {
         w_ev cota "$(w_label "$a"): parada por cota esgotada na assinatura $new ($(w_quota_reset "$new")); troque com oute-swarm switch $a" ;;
       pr)
         [[ -n "$new" ]] || continue
+        if [[ "${b##*#}" =~ ^[0-9]+$ ]]; then t="issue $(w_ref "$b")"; else t="sessão ${b##*#}"; fi   # sem issue (#956)
         case "$new" in
-          OPEN) w_ev pr "PR $(w_ref "$a") aberto (issue $(w_ref "$b")) ${W_CUR[url|$a]:-}" ;;
-          MERGED) w_ev pr "PR $(w_ref "$a") mergeado (issue $(w_ref "$b"))"; W_CUR["merged|$a"]="$b|$(date +%s)" ;;
-          CLOSED) w_ev pr "PR $(w_ref "$a") fechado sem merge (issue $(w_ref "$b"))" ;;
-          *) w_ev pr "PR $(w_ref "$a"): $new (issue $(w_ref "$b"))" ;;
+          OPEN) w_ev pr "PR $(w_ref "$a") aberto ($t) ${W_CUR[url|$a]:-}" ;;
+          MERGED) w_ev pr "PR $(w_ref "$a") mergeado ($t)"
+                  [[ "$t" != issue* ]] || W_CUR["merged|$a"]="$b|$(date +%s)" ;;   # sem issue: nada a conferir depois
+          CLOSED) w_ev pr "PR $(w_ref "$a") fechado sem merge ($t)" ;;
+          *) w_ev pr "PR $(w_ref "$a"): $new ($t)" ;;
         esac ;;
       ci)
         # fail: uma linha por check; pass: uma linha por PR, depois do laço, só quando todos os checks passam (#487)
@@ -1443,6 +1492,8 @@ w_diff() {
         w_ev canal "pedido pendente $a: $(w_hdr "$f" titulo) (agente $(w_hdr "$f" agente), $(w_hdr "$f" como))$t — aprovação no host: oute watch" "$quiet" ;;
       sub)
         if [[ -z "$old" && -n "$new" ]]; then w_ev subagente "subagente: $new" log; fi ;;
+      rep)
+        if [[ -z "$old" && -n "$new" ]]; then w_ev repasse "$new (o Bardi escreveu no pane da sessão)"; fi ;;
       res)
         # rc≠0 (e recusa) vai sempre ao log; rc 0 só de pedido da rodada (#873). O dispatcher só acorda com o da rodada (#893)
         [[ -n "$new" ]] || continue
@@ -1578,7 +1629,7 @@ w_nudge() {
 }
 # prazo de pergunta (#949): pergunta ao Bardi (`ask`) sem `resposta` há OUTE_WATCH_ASK_DEADLINE_S (padrão 600; 0 desliga) sai
 # uma vez como `[prazo]`. O dispatcher segue a recomendação dela se for reversível (acompanhamento.md). O relógio de cada
-# pergunta (`ask|<linha do log>`) começa quando o watch a vê; a 1ª passada não emite
+# pergunta (`perg|<linha do log>`; `ask|` é do canal de aprovação) começa quando o watch a vê; a 1ª passada não emite
 w_prazo() {
   local quiet="$1"
   local lim="${OUTE_WATCH_ASK_DEADLINE_S:-600}" now n txt since
@@ -1586,8 +1637,8 @@ w_prazo() {
   now="$(w_now)"
   while IFS=$'\t' read -r n txt; do
     [[ -n "$n" ]] || continue
-    since="${W_PREV[ask|$n]:-$now}"; [[ "$since" =~ ^[0-9]+$ ]] || since="$now"
-    W_CUR["ask|$n"]="$since"
+    since="${W_PREV[perg|$n]:-$now}"; [[ "$since" =~ ^[0-9]+$ ]] || since="$now"
+    W_CUR["perg|$n"]="$since"
     if [[ -n "${W_PREV[prazo|$n]:-}" ]]; then W_CUR["prazo|$n"]=1; continue; fi
     (( lim > 0 && ! quiet && now - since >= lim )) || continue
     W_CUR["prazo|$n"]=1
@@ -1683,6 +1734,23 @@ w_dlv_clear() {
   return 0
 }
 
+# w_turno_fechado <rodada>: 0 se a conversa do dispatcher Claude (o .jsonl mais novo da pasta de projeto da worktree da
+# rodada, `~/.claude/projects/*-<rodada>`) encerrou o turno: o último registro de conversa é o fim do turno (`system`
+# `turn_duration`, ou `assistant` com `end_turn`). Sem transcript, ou ilegível (linha sendo escrita), 1 (#953)
+w_turno_fechado() {
+  local id="$1"
+  local dir f r
+  dir="$(ls -dt "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*-"$id" 2>/dev/null | head -1)" || dir=""
+  [[ -n "$dir" ]] || return 1
+  f="$(ls -t "$dir"/*.jsonl 2>/dev/null | head -1)" || f=""
+  [[ -n "$f" ]] || return 1
+  r="$(tail -n 40 "$f" | jq -rs '[.[] | select(.type == "user" or .type == "assistant" or .type == "api-request"
+        or (.type == "system" and .subtype == "turn_duration"))] | last
+        | if . == null then "?" elif .type == "system" or (.type == "assistant" and .message.stop_reason == "end_turn") then "fim"
+          else "turno" end' 2>/dev/null)" || return 1
+  [[ "$r" == fim ]]
+  return $?
+}
 w_deliver() {
   local q="$W_STATE/watch.queue" pane agents agent st line body="" n=0 text sf field
   if [[ ! -s "$q" ]]; then w_dlv_clear; return 0; fi
@@ -1692,6 +1760,9 @@ w_deliver() {
   if [[ "$agent" == - || "$agent" == null ]]; then w_dlv_wait "nenhum agente no pane $pane do dispatcher"; return 0; fi
   case "$st" in
     idle|done) ;;
+    # #953: o herdr conta subagente em background como `working`; turno encerrado no transcript = livre para digitar. O `st`
+    # segue `working` no send_field: sem ctrl+c, que pararia o subagente
+    working) [[ "$agent" == claude ]] && w_turno_fechado "$(basename "$W_STATE")" || { w_dlv_wait "dispatcher ocupado ($st)"; return 0; } ;;
     *) w_dlv_wait "dispatcher ocupado ($st)"; return 0 ;;
   esac
   # campo achado e vazio; o texto da sessão aberta no campo vira "campo com texto" (o Bardi digitando)
@@ -2159,8 +2230,13 @@ cmd_step_review() {
     return 3
   fi
   v="$(jq -r .veredito <<<"$parsed")"; findings="$(jq -c .achados <<<"$parsed")"
+  # #957: só falta de fonte ou da marca "não verificado" (regra 10 do pt-controlado) é aviso, não reprova: os achados ficam
+  if [[ "$v" == reprovado ]] && jq -e 'all(.[]; .regra == 10)' <<<"$findings" >/dev/null 2>&1; then v=aprovado; fi
   step_write_verdict "$rev" "$(step_verdict_json "$sha" "$v" ok "$findings" "$writer" "$model" claude "$dt" "$cost")"
   echo "etapa $S_KIND${S_KEY:+ #$S_KEY} r$rev: $v (revisor $model, ${dt} s)"
+  if [[ "$v" == aprovado ]] && [[ "$(jq length <<<"$findings")" -gt 0 ]]; then
+    jq -r '.[] | "  aviso" + (if .regra then " (regra \(.regra))" else "" end) + ": " + .motivo + " | trecho: " + .trecho' <<<"$findings"
+  fi
   if [[ "$v" == reprovado ]]; then
     jq -r '.[] | "  achado" + (if .regra then " (regra \(.regra))" else "" end) + ": " + .motivo + " | trecho: " + .trecho' <<<"$findings"
     return 4
@@ -2456,6 +2532,7 @@ case "${1:-}" in
   ask) shift; cmd_ask "$@" ;;
   answered) shift; cmd_answered "$@" ;;
   subagente) shift; cmd_subagente "$@" ;;
+  repassa) shift; cmd_repassa "$@" ;;
   close) shift; cmd_close "$@" ;;
   stop) shift; cmd_stop "$@" ;;
   dark-parada) shift; cmd_dark_parada "$@" ;;
