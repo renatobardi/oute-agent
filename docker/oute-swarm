@@ -1579,7 +1579,7 @@ w_nudge() {
 }
 # prazo de pergunta (#949): pergunta ao Bardi (`ask`) sem `resposta` há OUTE_WATCH_ASK_DEADLINE_S (padrão 600; 0 desliga) sai
 # uma vez como `[prazo]`. O dispatcher segue a recomendação dela se for reversível (acompanhamento.md). O relógio de cada
-# pergunta (`ask|<linha do log>`) começa quando o watch a vê; a 1ª passada não emite
+# pergunta (`perg|<linha do log>`; `ask|` é do canal de aprovação) começa quando o watch a vê; a 1ª passada não emite
 w_prazo() {
   local quiet="$1"
   local lim="${OUTE_WATCH_ASK_DEADLINE_S:-600}" now n txt since
@@ -1587,8 +1587,8 @@ w_prazo() {
   now="$(w_now)"
   while IFS=$'\t' read -r n txt; do
     [[ -n "$n" ]] || continue
-    since="${W_PREV[ask|$n]:-$now}"; [[ "$since" =~ ^[0-9]+$ ]] || since="$now"
-    W_CUR["ask|$n"]="$since"
+    since="${W_PREV[perg|$n]:-$now}"; [[ "$since" =~ ^[0-9]+$ ]] || since="$now"
+    W_CUR["perg|$n"]="$since"
     if [[ -n "${W_PREV[prazo|$n]:-}" ]]; then W_CUR["prazo|$n"]=1; continue; fi
     (( lim > 0 && ! quiet && now - since >= lim )) || continue
     W_CUR["prazo|$n"]=1
