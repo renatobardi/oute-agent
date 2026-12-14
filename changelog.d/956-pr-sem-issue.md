@@ -1,0 +1,2 @@
+### Fixed
+- **`watch` acompanha PR de sessão sem issue** (#956). O PR aberto no branch da worktree de uma sessão sem número (ex.: `ws-conexao`) entra no retrato: `[pr] PR #n aberto/mergeado (sessão <nome>)`, `[ci]` e pendência, como os de issue; a sessão parada com ele não vira "sem PR". Duas sessões sem issue com o mesmo prefixo não se confundem mais (a sessão é identificada pelo nome inteiro). **Precisa de release** (`docker/oute-swarm` vai na imagem).

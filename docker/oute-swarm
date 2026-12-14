@@ -1240,16 +1240,36 @@ tell_nao_entregue() {
   return 0
 }
 
+# w_sess_branches <repo> <repo da rodada> <pasta da rodada>: JSON [{b: branch, n: nome}] das sessões abertas sem issue (slug sem
+# número) do repo, pelo branch da worktree <repo>-<slug> (#956). Sem worktree ou sem branch, a sessão fica de fora
+w_sess_branches() {
+  local repo="$1"
+  local main="$2" state="$3" slug wt br out="[]" r
+  while read -r slug _ _ _ _ r _; do
+    [[ -n "$slug" && ! "${slug%%-*}" =~ ^[0-9]+$ ]] || continue
+    [[ "${r:-$main}" == "$repo" ]] || continue
+    ! is_closed "$state" "$slug" || continue
+    wt="$(basename "$repo")-$slug"
+    br="$(git -C "$repo" worktree list --porcelain 2>/dev/null | awk -v w="$wt" '
+          /^worktree / { p = $0; sub(/.*\//, "", p); on = (p == w) } on && !f && /^branch / { sub(/^branch refs\/heads\//, ""); print; f = 1 }')" || br=""
+    [[ -n "$br" ]] || continue
+    out="$(jq -c --arg b "$br" --arg n "$slug" '. + [{b: $b, n: $n}]' <<<"$out")" || return 1
+  done < <(cat "$state/spawned" 2>/dev/null)
+  printf '%s' "$out"
+  return 0
+}
 w_snapshot() {
   local state="$1" main="$2" since="$3" slug _p _a _ts tab repo label tabs kind num n st mg url name res all ns f id rc
-  local gh_ok=1 oid old cur k pend seen bn brc
+  local gh_ok=1 oid old cur k pend seen bn brc brs
   local -A prst=() prrepo=() srepo=()
   W_CUR=(); W_IID=()
   # abas e sessões: relidas do estado da rodada a cada passada (spawn/close depois de iniciado entram sozinhos)
   if tabs="$(herdr tab list 2>/dev/null)" && jq -e .result >/dev/null 2>&1 <<<"$tabs"; then
     while read -r slug _p _a _ts tab repo _ ssub; do
       [[ -n "$slug" ]] || continue
-      W_IID[$slug]="$(w_pfx "${repo:-$main}" "$main")${slug%%-*}"; srepo[$slug]="${repo:-$main}"
+      if [[ "${slug%%-*}" =~ ^[0-9]+$ ]]; then W_IID[$slug]="$(w_pfx "${repo:-$main}" "$main")${slug%%-*}"
+      else W_IID[$slug]="$(w_pfx "${repo:-$main}" "$main")$slug"; fi   # sessão sem issue (#956): o nome inteiro
+      srepo[$slug]="${repo:-$main}"
       if is_closed "$state" "$slug"; then W_CUR["tab|$slug"]=closed; continue; fi
       label="$(w_label "$slug")"
       # a aba pelo id gravado no spawn (se ainda tem o label) ou pelo label (ids mudam no restore do herdr)
@@ -1277,15 +1297,17 @@ w_snapshot() {
           | jq -Rsc 'split("\n") | map(select(. != ""))')" || { gh_ok=0; break; }
     seen="$(for k in "${!W_PREV[@]}"; do [[ "$k" == "pr|"* ]] || continue; k="${k#pr|}"; echo "${k%%|*}"; done \
             | jq -Rsc 'split("\n") | map(select(. != ""))')" || { gh_ok=0; break; }
+    brs="$(w_sess_branches "$repo" "$main" "$state")" || brs='[]'   # sessões sem issue (#956): o PR vem pelo branch da worktree
     if res="$(cd "$repo" && gh pr list --state all --limit 100 --json number,headRefName,headRefOid,state,mergeable,createdAt,url,statusCheckRollup 2>/dev/null)" \
-       && res="$(jq -r --arg since "$since" --argjson ns "$ns" --argjson seen "$seen" --arg pf "$(w_pfx "$repo" "$main")" '
+       && res="$(jq -r --arg since "$since" --argjson ns "$ns" --argjson seen "$seen" --argjson brs "$brs" --arg pf "$(w_pfx "$repo" "$main")" '
           def r: (.conclusion // "" | if . == "" then null else . end) // (.state // "") | ascii_upcase
                  | if test("^(SUCCESS|NEUTRAL|SKIPPED)$") then "pass"
                    elif test("^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE|STALE)$") then "fail"
                    else "pending" end;
           .[] | select((.createdAt // "") >= $since) | . as $p
-          | ($p.headRefName | split("/") | last | capture("^(?<n>[0-9]+)-").n) as $n
-          | select(any($ns[]; . == $n) or any($seen[]; . == "\($pf)\($p.number)"))
+          | ([$brs[] | select(.b == $p.headRefName) | .n] | first) as $bn
+          | ($bn // ($p.headRefName | split("/") | last | capture("^(?<n>[0-9]+)-").n)) as $n
+          | select($bn != null or any($ns[]; . == $n) or any($seen[]; . == "\($pf)\($p.number)"))
           | "pr\t\($pf)\($p.number)\t\($pf)\($n)\t\($p.state)\t\($p.mergeable // "UNKNOWN")\t\($p.url)\t\($p.headRefOid // "")",
             ([$p.statusCheckRollup[]? | {name: ((.name // .context // "?") | gsub("[\t\n|]"; " ")),
                                            t: (.completedAt // .startedAt // ""), r: r}]
@@ -1416,11 +1438,13 @@ w_diff() {
         w_ev cota "$(w_label "$a"): parada por cota esgotada na assinatura $new ($(w_quota_reset "$new")); troque com oute-swarm switch $a" ;;
       pr)
         [[ -n "$new" ]] || continue
+        if [[ "${b##*#}" =~ ^[0-9]+$ ]]; then t="issue $(w_ref "$b")"; else t="sessão ${b##*#}"; fi   # sem issue (#956)
         case "$new" in
-          OPEN) w_ev pr "PR $(w_ref "$a") aberto (issue $(w_ref "$b")) ${W_CUR[url|$a]:-}" ;;
-          MERGED) w_ev pr "PR $(w_ref "$a") mergeado (issue $(w_ref "$b"))"; W_CUR["merged|$a"]="$b|$(date +%s)" ;;
-          CLOSED) w_ev pr "PR $(w_ref "$a") fechado sem merge (issue $(w_ref "$b"))" ;;
-          *) w_ev pr "PR $(w_ref "$a"): $new (issue $(w_ref "$b"))" ;;
+          OPEN) w_ev pr "PR $(w_ref "$a") aberto ($t) ${W_CUR[url|$a]:-}" ;;
+          MERGED) w_ev pr "PR $(w_ref "$a") mergeado ($t)"
+                  [[ "$t" != issue* ]] || W_CUR["merged|$a"]="$b|$(date +%s)" ;;   # sem issue: nada a conferir depois
+          CLOSED) w_ev pr "PR $(w_ref "$a") fechado sem merge ($t)" ;;
+          *) w_ev pr "PR $(w_ref "$a"): $new ($t)" ;;
         esac ;;
       ci)
         # fail: uma linha por check; pass: uma linha por PR, depois do laço, só quando todos os checks passam (#487)
