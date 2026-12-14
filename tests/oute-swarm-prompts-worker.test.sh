@@ -124,7 +124,10 @@ sw spawn 540-sonar "$WORKER_INSTR"
 P="$STATE/540-sonar.prompt"
 check "worker sonar: código 0, com o prompt da sessão" bash -c "$WORKER_PROMPT_CHECK" _ "$RC" "$P"
 check "worker sonar: confere diff contra SonarCloud antes do PR (#540)" grep -qF 'confira o diff contra a lista do SonarCloud do `AGENTS.md`' "$P"
-check "worker sonar: o PRONTO só vale com o gate OK no head, pelo oute-sonar (kaizen swarm-1029-2126)" grep -qF 'o gate do SonarCloud OK no head (`oute-sonar pr <n> --json`; ERROR ou pendente não vale)' "$P"
+# #949: o PRONTO não espera mais o CI nem o gate do SonarCloud (era a lição da kaizen swarm-1029-2126): quem confere é o watch e o
+# premerge do dispatcher, que repassa a correção
+check "949 worker: PRONTO sem esperar o CI; CI e SonarCloud com o watch e o dispatcher" grep -qF 'termine com uma linha `PRONTO #540: <url do PR>` **sem esperar o CI** (#949): CI e SonarCloud ficam com o watch e o dispatcher' "$P"
+check "949 worker: sem polling de CI nem ScheduleWakeup depois do PRONTO" grep -qF '(sem `gh pr checks`, `gh run`, `sleep` ou `ScheduleWakeup`)' "$P"
 check "worker sonar: lista função de shell nova com local (#540)" grep -qF 'função de shell nova com `local` e `return`' "$P"
 check "worker sonar: lista sem http literal em arquivo novo (#540)" bash -c "grep -qF 'sem \`'\"$SCHEME\"'://\` literal em arquivo novo' \"\$1\"" _ "$P"
 check "worker sonar: lista sem regex com quantificador aninhado (#540)" grep -qF 'sem regex com quantificador aninhado' "$P"
