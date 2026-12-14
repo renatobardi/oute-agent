@@ -34,6 +34,8 @@
 #   oute-swarm ask "<pergunta curta>"               (usado pelo dispatcher) a rodada parou esperando uma decisão do Bardi:
 #                                                   grava `pergunta` no log e emite oute.swarm.round.asked (#386)
 #   oute-swarm answered                             o Bardi respondeu: grava `resposta` e emite oute.swarm.round.answered
+#   oute-swarm repassa "<texto>"                    (usado pela sessão, #952) o Bardi escreveu no pane dela o que era do dispatcher:
+#                                                   grava `repasse <sessão>: <texto>` no log; o watch entrega `[repasse]` ao dispatcher
 #   oute-swarm subagente "<para quê>"               (usado pelo dispatcher, #832) delegou trabalho a um subagente: grava `subagente` no log e
 #                                                   emite oute.swarm.round.subagent; o watch avisa. Modelo e custo vêm da telemetria
 #   oute-swarm step review <tipo> [--pr <n>]        (usado pelo dispatcher, #507) etapa = o texto que ele escreve para o Bardi, em
@@ -1028,6 +1030,26 @@ cmd_answered() {
   echo "resposta registrada na rodada $(basename "$state")"
 }
 
+# #952: o Bardi escreveu no pane de uma sessão da rodada o que era para o dispatcher (resposta a uma pergunta, pedido de merge).
+# A sessão repassa o texto, que vai ao log como `repasse <sessão>: <texto>`, e o watch o entrega ao dispatcher como `[repasse]`.
+# Rodada pelo OUTE_SWARM_ROUND da sessão (o spawn põe), ou pelo OUTE_SWARM_ID; a sessão é a pasta da worktree
+cmd_repassa() {
+  local arg="${1:-}"
+  local text state r top slug s
+  [[ $# -eq 1 ]] || die 'uso: oute-swarm repassa "<o que o Bardi escreveu>"'
+  text="$(linha_texto "$arg")"
+  [[ -n "$text" ]] || die "texto vazio"
+  r="${OUTE_SWARM_ROUND:-${OUTE_SWARM_ID:-}}"
+  [[ -n "$r" && -f "$STATE_ROOT/$r/meta" ]] || die "sem rodada: rode na sessão aberta pelo oute-swarm spawn (OUTE_SWARM_ROUND)"
+  state="$STATE_ROOT/$r"
+  top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
+  slug=""
+  while read -r s _; do [[ -n "$s" && "${top##*/}" == *"-$s" ]] && { slug="$s"; break; }; done < <(cat "$state/spawned" 2>/dev/null)
+  slog "$state" "$(date -u +%FT%TZ) repasse ${slug:-sessão}: $text"
+  echo "repassado ao dispatcher da rodada $r"
+  return 0
+}
+
 # #832: o dispatcher delegou trabalho a um subagente (ex.: a auditoria do PR). O subagente roda dentro da sessão do dispatcher,
 # então esta linha é o aviso: o agent-studio mostra na rodada (oute.swarm.round.subagent) e o watch avisa. Grava só o motivo;
 # modelo e custo vêm da telemetria
@@ -1389,6 +1411,8 @@ w_snapshot() {
   fi
   # #832: cada linha `subagente` do log é uma chave `sub|<número da linha>`; o log só cresce, então o número não muda entre passadas
   while IFS=$'\t' read -r n t; do W_CUR["sub|$n"]="$t"; done < <(awk '$2 == "subagente" { sub(/^[^ ]+ subagente /, ""); print NR "\t" $0 }' "$W_STATE/log" 2>/dev/null || true)
+  # #952: repasse da sessão (o Bardi escreveu no pane dela): `rep|<número da linha>`, entregue uma vez ao dispatcher
+  while IFS=$'\t' read -r n t; do W_CUR["rep|$n"]="$t"; done < <(awk '$2 == "repasse" { sub(/^[^ ]+ repasse /, ""); print NR "\t" $0 }' "$W_STATE/log" 2>/dev/null || true)
   # canal de aprovação (de todos os agentes): pedido pendente em ~/outbox e resultado em ~/inbox
   for f in "$W_OUTBOX"/*.sh; do
     [[ -f "$f" ]] || continue
@@ -1468,6 +1492,8 @@ w_diff() {
         w_ev canal "pedido pendente $a: $(w_hdr "$f" titulo) (agente $(w_hdr "$f" agente), $(w_hdr "$f" como))$t — aprovação no host: oute watch" "$quiet" ;;
       sub)
         if [[ -z "$old" && -n "$new" ]]; then w_ev subagente "subagente: $new" log; fi ;;
+      rep)
+        if [[ -z "$old" && -n "$new" ]]; then w_ev repasse "$new (o Bardi escreveu no pane da sessão)"; fi ;;
       res)
         # rc≠0 (e recusa) vai sempre ao log; rc 0 só de pedido da rodada (#873). O dispatcher só acorda com o da rodada (#893)
         [[ -n "$new" ]] || continue
@@ -2506,6 +2532,7 @@ case "${1:-}" in
   ask) shift; cmd_ask "$@" ;;
   answered) shift; cmd_answered "$@" ;;
   subagente) shift; cmd_subagente "$@" ;;
+  repassa) shift; cmd_repassa "$@" ;;
   close) shift; cmd_close "$@" ;;
   stop) shift; cmd_stop "$@" ;;
   dark-parada) shift; cmd_dark_parada "$@" ;;

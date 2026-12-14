@@ -332,6 +332,7 @@ check "950: §3: fora da autorização só não fazer merge sem correção recom
 check "949: §3: [prazo] é tipo de evento" grep -qF -- '`[pendencia]`, `[cobranca]` e `[prazo]` (abaixo)' "$D"
 check "949: §3: [prazo]: segue a recomendação reversível, fecha a pergunta e avisa" bash -c 'l="$(grep -F "**\`[prazo]\` (#949):**" "$1")"; for t in "há 10 min" "Opção recomendada e reversível" "\`oute-swarm answered\`" "seguido pelo prazo" "Merge fora da autorização, deploy, host, apagar, segredo ou sem recomendação: espere."; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
 check "949: §3: auditoria começa com a sessão parada, sem esperar o CI; merge exige CI verde no head auditado" grep -qF -- 'audite o PR** assim que a sessão parar com ele, em segundo plano, **sem esperar o CI** (#949): o merge exige CI verde no head auditado; CI vermelho vai junto no `tell` do ajuste.' "$D"
+check "952: §3: [repasse] é tipo de evento e vale como mensagem do Bardi" grep -qF -- '`[repasse]` (o Bardi escreveu no pane de uma sessão: vale como mensagem dele a você, #952)' "$D"
 guarda_check
 guarda_stop
 check_end
