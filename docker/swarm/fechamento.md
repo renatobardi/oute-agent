@@ -8,12 +8,11 @@ Só depois que os PRs kaizen estiverem mergeados ou abandonados:
 - **Handoffs das worktrees removidas (#435):** o `clean` lista `handoff id=<id> workspace=<W> project=<P> cwd=<worktree>` por handoff aberto de worktree removida (ele não cancela). Depois do `clean --yes`, cancele cada um com `memory_handoff_cancel` (`id`, `workspace` e `project` da linha) e diga quantos. Linha `aviso: …` do `clean` = a listagem falhou: diga isso e não cancele nada por palpite. Sem as ferramentas `memory_*`, diga que não cancelou.
 - `memory_handoff_list` (workspace default, project {{REPO}} e cada repo kaizen): cancele os handoffs das worktrees removidas que o `clean` não listou.
 - **O resumo vai para a página da rodada, não para a aba (#507):** `~/.oute/swarm/{{ID}}/etapas/fechamento.r1.md`, publicado pelo `~/.oute/swarm/{{ID}}/prompt/pagina.md` (passos 1 a 6), tipo `fechamento`. Em `## Detalhe`:
-  - issue → PR → estado (mergeado / aplicado no host / pendente / aberta, com motivo). `só GitHub`: `sem PR`, com o link do resultado e o estado. Sessão sem issue (#825): `sem issue` → PR → estado. PR `Refs`: **parcial**, com o `## Falta`. Só `(ship)` no `## Falta`: "(fase ship)", fechada pelo dispatcher. Issue aberta sem motivo escrito é problema: registre a issue, o PR e o estado;
+  - issue → PR → estado (mergeado / aplicado no host / pendente / aberta, com motivo). `só GitHub`: `sem PR`, com o link do resultado e o estado. Sessão sem issue (#825): `sem issue` → PR → estado. PR `Refs`: **parcial**. Só `(ship)` no `## Falta`: "(fase ship)", fechada pelo dispatcher. Com item de `build` no `## Falta`, **sem perguntar (#969)**: issue nova com esses itens (link à original e ao PR) e a original fechada apontando para ela. Issue aberta sem motivo é problema: registre issue, PR e estado;
   - lição → issue kaizen (uma por destino, #755) → PR → estado, com **precisa de release** nas de nível `swarm` ou `agentes`; lição que ficou só como issue aparece como tal;
   - problemas das sessões kaizen, só como nota;
-  - achados que valem virar issue. Fora as kaizen do 4.2, não crie issue sem o Bardi pedir.
+  - achados que valem virar issue. Fora as kaizen do 4.2 e a do `## Falta` acima, não crie issue sem o Bardi pedir.
 - Depois do resumo, cancele os **handoffs de dispatcher de rodadas já fechadas** (do mesmo `memory_handoff_list`):
   - **identificação:** o `summary` cita "dispatcher da rodada `<id>`" ou, antes da #214, "coordenadora da rodada `<id>`" (com ou sem formatação), com `<id>` ≠ `{{ID}}`;
   - **rodada fechada:** o `oute-swarm list` mostra a rodada `<id>` sem nenhuma aba sem `(fechada)`. Só então `memory_handoff_cancel`;
-  - **fica**: rodada com aba aberta, rodada fora do `list` e o que não dá para identificar. Liste cada um numa nota (id curto, rodada ou "não identificado", motivo), para o Bardi decidir;
-  - o handoff que esta sessão gerar ao sair fica para o próximo dispatcher.
+  - **fica**: rodada com aba aberta, rodada fora do `list` e o que não dá para identificar. Liste cada um numa nota (id curto, rodada ou "não identificado", motivo);

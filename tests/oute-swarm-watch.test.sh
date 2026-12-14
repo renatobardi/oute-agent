@@ -425,6 +425,7 @@ TABS_DONE="fake-tabs done"
 # PR aberto sem mudança: nada aos 28 min, uma linha aos 31, nada aos 36 nem aos 62, de novo aos 152 (repete a cada 2 h
 # no máximo, OUTE_WATCH_PEND_REPEAT_S; antes repetia a cada 30 min e a mesma linha saiu 58 vezes, kaizen swarm-1027-0802)
 CASE=pendparada; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 hook 1 $((T0 + 1680)); hook 2 $((T0 + 1860)); hook 3 $((T0 + 2160)); hook 4 $((T0 + 3720)); hook 5 $((T0 + 9120))
@@ -439,6 +440,7 @@ check "pendência: reinício dentro das 2 h não repete (estado em disco)" [ "$(
 
 # o intervalo de repetição vem de OUTE_WATCH_PEND_REPEAT_S: com 1800 repete aos 62 min; valor inválido volta às 2 h
 CASE=pendrepete; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 hook 1 $((T0 + 1860)); hook 2 $((T0 + 3720)); hook 3 $((T0 + 3721))
@@ -450,6 +452,7 @@ check "repetição: valor inválido volta ao padrão de 2 h"  [ "$(pend_events |
 
 # mudança zera o relógio: o CI fica vermelho aos 33 min; só 30 min depois dessa mudança a pendência sai, com o check
 CASE=pendmuda; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 hook 1 $((T0 + 1700))
@@ -463,6 +466,7 @@ check "muda: sai com o check vermelho, contado da mudança" [ "$(pend_events)" =
 
 # 951. head novo (push) zera o relógio do PR aberto: push aos 25 min, nada aos 31 (só 6 min do push), sai aos 56 contado do push
 CASE=pendhead; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 hook 1 $((T0 + 1500)) "fake-pr $B OPEN"
@@ -472,6 +476,25 @@ echo : > "$FAKE/on-sleep-4"
 OUTE_WATCH_CLOCK="$FAKE/clock" watch
 check "951 head novo: nada 6 min depois do push"           [ -z "$(grep -F '[pendencia]' "$FAKE/log.p3")" ]
 check "951 head novo: sai contado do push, sem o sha na linha" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto" ]
+
+# 968. PR aberto com a sessão trabalhando não é parado; nem com auditoria em andamento (linha `subagente` que cita o PR há até
+# 15 min no relógio do watch). Depois da auditoria, o relógio conta do fim dela
+CASE=pend968-working; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
+clock "$T0"
+hook 1 $((T0 + 1860)); hook 2 $((T0 + 3720))
+echo : > "$FAKE/on-sleep-3"
+OUTE_WATCH_CLOCK="$FAKE/clock" watch
+check "968 sessão trabalhando: o PR aberto não sai como parado" [ -z "$(pend_events)" ]
+CASE=pend968-auditoria; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
+clock "$T0"
+echo "$(date -u -d "@$T0" +%FT%TZ) subagente auditar o PR #12 (issue #7)" >> "$STATE/log"
+hook 1 $((T0 + 600)); hook 2 $((T0 + 1000)); hook 3 $((T0 + 1300))
+echo : > "$FAKE/on-sleep-4"
+OUTE_WATCH_CLOCK="$FAKE/clock" OUTE_WATCH_STALL_S=180 OUTE_WATCH_PEND_REPEAT_S=600 watch
+check "968 auditoria: nada enquanto ela roda; sai contado do fim da janela" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 5 min ou mais, sem mudança: PR #12 aberto" ]
 
 # sessão done sem PR sai; PR mergeado com a sessão done, e sessão working sem PR, não são pendência
 CASE=pendsessao; round "$CASE"
@@ -498,6 +521,7 @@ check "sem pendência: sessão working sem PR, nada"        [ -z "$(pend_events)
 
 # o prazo vem de OUTE_WATCH_STALL_S; valor inválido volta ao padrão de 1800
 CASE=pendprazo; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 hook 1 $((T0 + 700)); hook 2 $((T0 + 1000))
@@ -505,6 +529,7 @@ echo : > "$FAKE/on-sleep-3"
 OUTE_WATCH_STALL_S=600 OUTE_WATCH_CLOCK="$FAKE/clock" watch
 check "prazo: 600 s, sai aos 11 min"                     [ "$(pend_events)" == "[pendencia] 1 parada(s) há 11 min ou mais, sem mudança: PR #12 aberto" ]
 CASE=pendinvalido; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 hook 1 $((T0 + 1000))
@@ -525,6 +550,7 @@ check "L4 pergunta aberta: código 0"                      [ "$RC" -eq 0 ]
 check "L4 pergunta aberta sobre o PR: nada sai, nem aos 62 min" [ -z "$(pend_events)" ]
 
 CASE=pendoutra; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 echo "$(date -u +%FT%TZ) pergunta PR #120: outra coisa? 1 sim 2 não" >> "$STATE/log"
@@ -535,6 +561,7 @@ check "L4 pergunta sobre #120 não segura o PR #12"        [ "$(pend_events)" ==
 
 # #821 (achado 6 da auditoria do #823): o número sem borda à esquerda casava com outro repo ("outro#12" calava o #12)
 CASE=pendoutrorepo; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 echo "$(date -u +%FT%TZ) pergunta outro#12: mesma coisa? 1 sim 2 não" >> "$STATE/log"
@@ -555,6 +582,7 @@ OUTE_WATCH_CLOCK="$FAKE/clock" watch
 check "L4 PR#12 e repo#12 calam o #12 deste repo"         [ -z "$(pend_events)" ]
 
 CASE=pendrespondida; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 echo "$(date -u +%FT%TZ) pergunta PR #12: mergear agora? 1 sim 2 não" >> "$STATE/log"
@@ -772,6 +800,7 @@ check "949 prazo: OUTE_WATCH_ASK_DEADLINE_S=0 desliga"    [ -z "$(prazo_events)"
 
 # PR com CI vermelho e a sessão done: cobrança de correção com o check; a sessão volta a trabalhar e para de novo = episódio novo
 CASE=n-ci; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-tabs" done   # #968: sessão parada; PR com sessão trabalhando não conta como parado
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN '[{"name":"lint","conclusion":"FAILURE","completedAt":"2026-06-01T00:05:00Z"}]'
 clock "$T0"
 hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 720))

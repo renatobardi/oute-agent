@@ -1,0 +1,2 @@
+### Fixed
+- **`[pendencia]` sem falso alarme** (#968). PR aberto com a sessão dele `working`, ou com auditoria em andamento (linha `subagente` que cita o PR há até 15 min, `OUTE_WATCH_AUDIT_S`), não conta como parado; o relógio conta a partir do fim disso. Na rodada swarm-1214-1806, o `watch` avisou "PR #104 e #105 parados há 11, 21, 31, 41 min" com o worker corrigindo um e a auditoria do outro em andamento. **Precisa de release** (`docker/oute-swarm` vai na imagem).

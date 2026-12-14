@@ -1,0 +1,2 @@
+### Changed
+- **Orçamento de tempo na auditoria** (#969). A `oute-aidlc-qa-pr-audit` tem 10 min por auditoria e 6 na reauditoria, sem experimento próprio (fuzz, estresse, base e head lado a lado no navegador) e sem laço de espera (`sleep`, `setInterval`, `gh … --watch`); o que a leitura, o CI e os testes do PR não mostram vira achado `não verificado`, com o teste que provaria. Na rodada swarm-1214-1806, a auditoria do PR #105 do oute-draw levou 36 min, 25 deles esperando um script de comparação que o próprio auditor escreveu. **Precisa de release** (a skill vai na imagem).
