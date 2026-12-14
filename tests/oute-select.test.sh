@@ -260,6 +260,22 @@ check "jev: issue sem label de fase abre no Sonnet da fase ops" is ops jev claud
 check "jev: motivo diz a issue"                         jqe '.reason == "Jev: fase ops, confiança 0,80 (issue #30 sem label aidlc:<fase>)"' <<<"$OUT"
 jsel "veja por que o custo subiu ontem" --issue 32
 check "jev: fase fora da tabela no label também vai ao Jev" is ops jev claude "$SONNET" ""
+# 954: --fallback-phase vem antes do Jev (o Jev nem é chamado); label de fase e exceção por label ainda vencem; fase fora da
+# tabela é ignorada (volta ao Jev)
+ts_reset
+jsel "$TXT" --task sessao-1003-0900 --fallback-phase build
+check "954 fallback: sessão sem issue abre em build, origem swarm" is build swarm claude "$SONNET" ""
+check "954 fallback: o Jev não é chamado"                [ "$(ts_calls)" -eq 0 ]
+check "954 fallback: motivo diz a fase do swarm"         jqe '.reason == "fase build do swarm (sessão sem issue)"' <<<"$OUT"
+jsel "$TXT" --issue 30 --fallback-phase build
+check "954 fallback: issue sem label de fase abre em build"  is build swarm claude "$SONNET" ""
+jsel "$TXT" --issue 11 --fallback-phase build
+check "954 fallback: label de fase vence"                is spec label claude "$OPUS" ""
+jsel "$TXT" --issue 22 --fallback-phase build
+check "954 fallback: exceção kaizen vence"               jqe '.origin == "label"' <<<"$OUT"
+ts_reset; ts_set ok ops 0.8
+jsel "$TXT" --issue 30 --fallback-phase nada
+check "954 fallback: fase fora da tabela é ignorada (vai ao Jev)" is ops jev claude "$SONNET" ""
 ts_set ok spec 0.6
 jsel "$TXT"
 check "jev: confiança 0,6 já vale"                      is spec jev claude "$OPUS" ""

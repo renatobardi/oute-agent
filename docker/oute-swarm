@@ -637,7 +637,7 @@ cmd_spawn() {
     die "limite da rodada atingido ($count/$max abertas); feche uma aba com oute-swarm close ou peça ao Bardi para liberar e use --force"
   fi
   # seletor (ADR-02, #219): o --agent (do spawn ou da rodada) e o --model são a escolha explícita; o resto vem da issue
-  # (label kaizen/docs, depois aidlc:<fase>; sem label de fase, o Jev classifica a instrução, que vai pelo stdin, #257;
+  # (label kaizen/docs, depois aidlc:<fase>; sem label de fase, build (#954; o Jev só fora do swarm, #257);
   # senão Sonnet). Resolvido aqui, uma vez, e entregue ao oute-task em
   # <slug>.select: o agente gravado no spawned é o que de fato abre. Sem oute-select, ou com ele falhando, a sessão
   # abre como antes (o agente pedido, ou claude, com o modelo dele); só argumento inválido (código 2) recusa o spawn
@@ -647,6 +647,7 @@ cmd_spawn() {
     [[ -n "$agent" || -n "$model" || -z "$prefer" ]] || sargs+=(--prefer "$prefer")
     [[ -z "$subscr" ]] || sargs+=(--subscription "$subscr")
     if [[ -n "$n" ]]; then sargs+=(--issue "$n"); else sargs+=(--task "$slug"); fi   # sem issue (#825): o seletor tira o número do slug
+    sargs+=(--fallback-phase build)   # worker implementa: sem label aidlc:<fase>, build, não o Jev (#954)
     sel="$(printf '%s' "$instr" | oute-select --json --repo "$main" --text-file - ${sargs[@]+"${sargs[@]}"})" || src=$?
     (( src != 2 )) || die "seletor recusou a sessão $slug (acima)"
     IFS='|' read -r s_agent s_model s_effort s_phase s_origin s_reserve s_sub < <(jq -r '[.agent, .model, .effort, .phase, .origin, .reserve, .subscription] | map(. // "" | tostring) | join("|")' <<<"$sel" 2>/dev/null) || true

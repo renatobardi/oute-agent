@@ -15,6 +15,10 @@
   --prefer <nome>  pedido (não escolha explícita) de abrir numa assinatura que não é a padrão da linha: vale a mesma regra de
                    cota, e a sessão pode voltar para a padrão (#598). Sem a opção, o ponto de partida é a padrão da linha
   --text-file <f>  texto da tarefa (`-` = stdin), para o Jev classificar a fase quando nenhum label a dá
+  --fallback-phase <fase>
+                   (#954) fase usada no lugar do Jev quando a issue não tem label `aidlc:<fase>` (ou não há issue): o
+                   worker do swarm sempre implementa, então o `spawn` passa `build`. Exceção por label continua valendo.
+                   Origem `swarm`
   --weekly-guard <assinatura>
                    (#742) imprime uma linha de JSON com a trava semanal da assinatura frente à janela de 7 dias:
                    {"subscription","status","guard_pct","used_pct","resets_in_s","resets_at"}; `status` = none (sem
@@ -30,10 +34,11 @@
   --json           {"phase","origin","subscription","agent","model","effort","reason","confidence","reserve"} (+ "reserve_from"
                    só quando houve reserva: a assinatura de onde a sessão saiu); sem ele, uma linha para ler
 
-Precedência: --agent/--model > exceção por label (`spike`, `kaizen`, `docs`) > label `aidlc:<fase>` > Jev > padrão (Sonnet).
+Precedência: --agent/--model > exceção por label (`spike`, `kaizen`, `docs`) > label `aidlc:<fase>` > --fallback-phase > Jev >
+padrão (Sonnet).
 A exceção `kaizen` não vale com label de fase que mexe em código (`unless_phases` da tabela: build, qa, design, plan,
 ship, iter; #409): vale a fase. `spike` e `docs` não têm essa ressalva.
-Origem: `manual`, `label`, `jev` ou `padrao`. `effort` só existe no Codex. Campo sem valor sai como "".
+Origem: `manual`, `label`, `swarm`, `jev` ou `padrao`. `effort` só existe no Codex. Campo sem valor sai como "".
 
 Assinaturas (#598, ADR-02): a tabela lista as assinaturas (`[[subscription]]`: `name`, `agent` = o programa da sessão, sem ele
 vale o `name`, `default` em uma só, `status` = o comando que diz se a assinatura está disponível, `effort`, `prefixes`); as
@@ -92,7 +97,7 @@ FALLBACK_SUBS = [
 MODEL_RE = re.compile(r"[A-Za-z0-9._-]+(\[1m\])?")
 PHASE_RE = re.compile(r"[a-z]+")
 USAGE = "uso: oute-select [--json] [--repo <dir>] [--issue <n> | --task <slug>] [--phase <fase>] " \
-        "[--agent <agente>] [--subscription <assinatura>] [--prefer <assinatura>] [--model <id>] [--text-file <arquivo>|-]"
+        "[--agent <agente>] [--subscription <assinatura>] [--prefer <assinatura>] [--model <id>] [--text-file <arquivo>|-] [--fallback-phase <fase>]"
 
 # Jev direto na TypeSafe (ADR-02, #257). A URL só muda nos testes (TypeSafe falsa, com TLS) e só vale com https://
 # (#313): sem TLS, o texto da tarefa e a chave iriam em claro.
@@ -660,7 +665,7 @@ def next_subscription(opt, phases, exceptions, default, subs):
 
 def main(argv):
     opt = {"json": False, "repo": "", "issue": None, "phase": "", "agent": "", "subscription": "", "model": "", "prefer": "",
-           "text-file": "", "next-subscription": ""}
+           "text-file": "", "next-subscription": "", "fallback-phase": ""}
     it = iter(argv)
     for a in it:
         if a in ("-h", "--help"):
@@ -675,7 +680,7 @@ def main(argv):
                 die(f"--weekly-guard sem assinatura válida\n{USAGE}")
             return weekly_guard(name)
         if a not in ("--repo", "--issue", "--task", "--phase", "--agent", "--subscription", "--prefer", "--model",
-                     "--text-file", "--next-subscription"):
+                     "--text-file", "--next-subscription", "--fallback-phase"):
             die(f"opção desconhecida: {a}\n{USAGE}")
         v = next(it, None)
         if v is None:
@@ -717,6 +722,10 @@ def main(argv):
             phase, warning = "", reason
     else:
         ln, phase, origin, reason, warning, ask = by_issue(opt["repo"], opt["issue"], phases, exceptions)
+        # sem label de fase, a fase do swarm vem antes do Jev (#954)
+        fb = opt["fallback-phase"]
+        if ask and fb in phases:
+            ln, phase, origin, reason, warning, ask = phases[fb], fb, "swarm", f"fase {fb} do swarm ({reason})", None, False
         # Jev: só sem label de fase, com texto, e quando a linha da fase ainda escolhe algo (sem --model)
         if ask and phases and not model and opt["text-file"]:
             text = read_text(opt["text-file"])
