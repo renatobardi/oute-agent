@@ -128,6 +128,8 @@ check "worker sonar: confere diff contra SonarCloud antes do PR (#540)" grep -qF
 # premerge do dispatcher, que repassa a correção
 check "949 worker: PRONTO sem esperar o CI; CI e SonarCloud com o watch e o dispatcher" grep -qF 'termine com uma linha `PRONTO #540: <url do PR>` **sem esperar o CI** (#949): CI e SonarCloud ficam com o watch e o dispatcher' "$P"
 check "949 worker: sem polling de CI nem ScheduleWakeup depois do PRONTO" grep -qF '(sem `gh pr checks`, `gh run`, `sleep` ou `ScheduleWakeup`)' "$P"
+check "955 worker: captura lida pequena, página inteira só no PR" grep -qF 'viewport de até 1280×1280, sem página inteira (`fullPage`) nem escala 2×; a de página inteira vai só ao PR, sem ler.' "$P"
+check "955 worker: apt só com o que o CI do repo instala" grep -qF '**Pacote de sistema** (`apt`): só o que o CI do repo também instala, citado no corpo do PR.' "$P"
 check "952 worker: mensagem do Bardi que é do dispatcher vai por oute-swarm repassa" grep -qF 'Mensagem do Bardi aqui que é do dispatcher (resposta a pergunta dele, merge): `oute-swarm repassa "<o texto dele>"` e diga que repassou (#952).' "$P"
 check "worker sonar: lista função de shell nova com local (#540)" grep -qF 'função de shell nova com `local` e `return`' "$P"
 check "worker sonar: lista sem http literal em arquivo novo (#540)" bash -c "grep -qF 'sem \`'\"$SCHEME\"'://\` literal em arquivo novo' \"\$1\"" _ "$P"
