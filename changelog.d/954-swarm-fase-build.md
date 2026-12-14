@@ -1,2 +1,0 @@
-### Changed
-- **Worker do swarm sem label de fase abre em build** (#954). O `oute-swarm spawn` passa `--fallback-phase build` ao `oute-select` (opção nova): sem label `aidlc:<fase>` (ou sem issue), a sessão abre na linha de build (Sonnet), origem `swarm`, sem chamar o Jev (antes a #21 do oute-draw abriu como spec, em Opus). Label de fase e exceção por label (`kaizen`, `docs`, `spike`) continuam vencendo; fora do swarm o Jev segue igual. **Precisa de release** (`docker/oute-swarm` e `docker/oute-select` vão na imagem).

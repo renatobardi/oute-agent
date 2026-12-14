@@ -1,2 +1,0 @@
-### Added
-- **`oute-swarm repassa`: resposta no pane errado chega ao dispatcher** (#952). Quando o Bardi escreve no pane de uma sessão o que era para o dispatcher (resposta a uma pergunta, pedido de merge), a sessão roda `oute-swarm repassa "<texto>"`: o log da rodada ganha `repasse <sessão>: <texto>` e o `watch` entrega `[repasse]` ao dispatcher, que trata como mensagem do Bardi. Antes, a sessão só recusava e a rodada ficava esperando. Testes em `tests/oute-swarm-repasse.test.sh`. **Precisa de release** (`docker/oute-swarm` e os prompts vão na imagem).

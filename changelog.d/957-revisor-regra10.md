@@ -1,2 +1,0 @@
-### Changed
-- **Revisor de etapa: falta de fonte é aviso** (#957). Reprovação só pela regra 10 do `docs/pt-controlado.md` (afirmação sem fonte ou sem "não verificado") vira `aprovado`, com os achados na tela como `aviso` e no veredito; o `step-review.md` reprova só por fato que contradiz as fontes, segredo, saída de host ou regra 2 ou 12. Nas rodadas de 13 e 14/12, 9 das 11 etapas saíram publicadas como reprovadas, quase sempre pela regra 10. **Precisa de release** (`docker/oute-swarm` e `docker/step-review.md` vão na imagem).
