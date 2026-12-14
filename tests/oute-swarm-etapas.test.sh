@@ -25,7 +25,10 @@ swr() {
   return 0
 }
 ok_json() { printf '{"veredito":"aprovado","achados":[]}' > "$FAKE/rev/answer"; return 0; }
-bad_json() { printf '{"veredito":"reprovado","achados":[{"trecho":"o PR passou","regra":10,"motivo":"falta a fonte do PR"}]}' > "$FAKE/rev/answer"; return 0; }
+bad_json() { printf '{"veredito":"reprovado","achados":[{"trecho":"o PR passou","regra":2,"motivo":"falta a decisão na primeira linha"}]}' > "$FAKE/rev/answer"; return 0; }
+# #957: achado só da regra 10 (fonte ou "não verificado") é aviso; misturado com outra regra, reprova
+r10_json() { printf '{"veredito":"reprovado","achados":[{"trecho":"o PR passou","regra":10,"motivo":"falta a fonte do PR"}]}' > "$FAKE/rev/answer"; return 0; }
+r10mix_json() { printf '{"veredito":"reprovado","achados":[{"trecho":"o PR passou","regra":10,"motivo":"falta a fonte do PR"},{"trecho":"3 PRs","regra":null,"motivo":"as fontes dizem 2 PRs"}]}' > "$FAKE/rev/answer"; return 0; }
 # etapa <arquivo-sem-.md> <texto>: escreve o arquivo da etapa na rodada
 etapa() { local f="$1" text="$2"; mkdir -p "$STATE/etapas"; printf '%s' "$text" > "$STATE/etapas/$f.md"; return $?; }
 sha() { local f="$1"; sha256sum "$f" | cut -d' ' -f1; return $?; }
@@ -104,7 +107,7 @@ check "--rev inválido: recusa"                           bash -c '[ "$1" -eq 1 
 CASE=reprova; round "$CASE"; rcv_start "$TMP/$CASE/rcv"; mkdir -p "$FAKE/rev"; bad_json
 etapa fechamento.r1 "$TXT"
 swr step review fechamento --writer $WR
-check "review reprovado: código 4 e o achado na tela"    bash -c '[ "$1" -eq 4 ] && grep -qxF "etapa fechamento r1: reprovado (revisor claude-opus-5-5, $3 s)" <<<"$2" && grep -qF "achado (regra 10): falta a fonte do PR | trecho: o PR passou" <<<"$2"' _ "$RC" "$OUT" "$(verdict fechamento.r1 .duration_s)"
+check "review reprovado: código 4 e o achado na tela"    bash -c '[ "$1" -eq 4 ] && grep -qxF "etapa fechamento r1: reprovado (revisor claude-opus-5-5, $3 s)" <<<"$2" && grep -qF "achado (regra 2): falta a decisão na primeira linha | trecho: o PR passou" <<<"$2"' _ "$RC" "$OUT" "$(verdict fechamento.r1 .duration_s)"
 swr step publish fechamento
 check "publish depois da 1ª reprovação: recusa e manda corrigir" bash -c '[ "$1" -eq 1 ] && grep -qF "o revisor reprovou a r1 (1 de 2 reprovações)" <<<"$2" && grep -qF "escreva r2" <<<"$2" && [ "$3" -eq 0 ]' _ "$RC" "$ERR" "$(nlog)"
 swr step review fechamento --writer $WR --rev 1
@@ -383,6 +386,20 @@ swr step review fechamento --writer $WR
 k="$(cat "$FAKE/rev/n")"
 check "link divergente: o prompt do revisor traz a regra do texto que esconde o destino" bash -c 'grep -qF "o texto esconde o destino" "$1" && grep -qF "[github.com/x](https://outro.host/)" "$1"' _ "$FAKE/rev/stdin.$k"
 check "link divergente: o veredito reprovado do revisor vira código 4" bash -c '[ "$1" -eq 4 ] && [ "$(jq -r .verdict "$2")" = reprovado ]' _ "$RC" "$STATE/etapas/fechamento.r1.review.json"
+
+# 957: reprovação só pela regra 10 vira aprovado, com o achado como aviso na tela e no veredito; com outra regra junto, reprova
+CASE=regra10; round "$CASE"; mkdir -p "$FAKE/rev"; r10_json
+etapa fechamento.r1 "$TXT"
+swr step review fechamento --writer $WR
+check "957 só regra 10: código 0, aprovado"                bash -c '[ "$1" -eq 0 ] && [ "$(jq -r .verdict "$2")" = aprovado ]' _ "$RC" "$STATE/etapas/fechamento.r1.review.json"
+check "957 só regra 10: o achado sai como aviso na tela"   grep -qF "aviso (regra 10): falta a fonte do PR | trecho: o PR passou" <<<"$OUT"
+check "957 só regra 10: o achado fica no veredito"         jqe '.findings | length == 1 and .[0].regra == 10' "$STATE/etapas/fechamento.r1.review.json"
+swr step publish fechamento
+check "957 só regra 10: publica aprovado"                  grep -qxF "etapa fechamento r1 publicada (aprovado)" <<<"$OUT"
+CASE=regra10mix; round "$CASE"; mkdir -p "$FAKE/rev"; r10mix_json
+etapa fechamento.r1 "$TXT"
+swr step review fechamento --writer $WR
+check "957 regra 10 com fato errado: reprova (código 4)"   bash -c '[ "$1" -eq 4 ] && [ "$(jq -r .verdict "$2")" = reprovado ]' _ "$RC" "$STATE/etapas/fechamento.r1.review.json"
 
 # limite conhecido da trava do publish (ADR-08): o veredito é arquivo local, sem assinatura. Quem grava um .review.json com o
 # sha256 certo e um revisor diferente do autor publica como aprovado; a trava é contra erro do dispatcher, não contra dispatcher comprometido

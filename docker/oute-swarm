@@ -2184,8 +2184,13 @@ cmd_step_review() {
     return 3
   fi
   v="$(jq -r .veredito <<<"$parsed")"; findings="$(jq -c .achados <<<"$parsed")"
+  # #957: só falta de fonte ou da marca "não verificado" (regra 10 do pt-controlado) é aviso, não reprova: os achados ficam
+  if [[ "$v" == reprovado ]] && jq -e 'all(.[]; .regra == 10)' <<<"$findings" >/dev/null 2>&1; then v=aprovado; fi
   step_write_verdict "$rev" "$(step_verdict_json "$sha" "$v" ok "$findings" "$writer" "$model" claude "$dt" "$cost")"
   echo "etapa $S_KIND${S_KEY:+ #$S_KEY} r$rev: $v (revisor $model, ${dt} s)"
+  if [[ "$v" == aprovado ]] && [[ "$(jq length <<<"$findings")" -gt 0 ]]; then
+    jq -r '.[] | "  aviso" + (if .regra then " (regra \(.regra))" else "" end) + ": " + .motivo + " | trecho: " + .trecho' <<<"$findings"
+  fi
   if [[ "$v" == reprovado ]]; then
     jq -r '.[] | "  achado" + (if .regra then " (regra \(.regra))" else "" end) + ": " + .motivo + " | trecho: " + .trecho' <<<"$findings"
     return 4
