@@ -322,6 +322,12 @@ check "767/939: §3: os tipos [pendencia] e [cobranca] estão na lista de evento
 # 893: pergunta pendente não segura a entrega; a razão de adiar vai ao log; qualquer mensagem do Bardi manda ler o fim do log
 check "893: §3: a entrega adiada traz a razão no log e pergunta pendente não adia" bash -c 'l="$(grep -F "o \`watch\` não digita" "$1")"; for t in "pergunta pendente não segura a entrega" "razão no log: \`watch entrega adiada: …\`" "ficam só no log"; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
 check "879: §3: ao receber qualquer mensagem do Bardi, lê o fim do log antes de responder" grep -qF '**Ao receber qualquer mensagem do Bardi, leia o fim do log antes de responder.**' "$D"
+# #950: auditoria reprovada com correção recomendada vai ao worker sem pergunta; teste pós-deploy não segura o merge;
+# pergunta que não segura o PR não adia tell nem merge
+check "950: §3: não fazer merge com correção recomendada → tell sem perguntar" grep -qF -- '`não fazer merge` com correção recomendada (segurança inclusive, fora o item 3 do plano B) → `tell` da correção, **sem perguntar**' "$D"
+check "950: §3: teste pós-deploy não segura o merge como está" grep -qF -- 'SHOULD-FIX, NIT e teste pós-deploy, `(ship)`, não seguram' "$D"
+check "950: §3: pergunta que não segura o PR não adia tell nem merge" grep -qF -- 'Pergunta que não segura o PR (deploy, issue, lição) não adia `tell` nem merge.' "$D"
+check "950: §3: fora da autorização só não fazer merge sem correção recomendada" grep -qF -- '`não fazer merge` sem correção recomendada, achado de segurança' "$D"
 guarda_check
 guarda_stop
 check_end

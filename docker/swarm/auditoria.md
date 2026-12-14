@@ -5,19 +5,20 @@
   - **Link de comentário no `tell` (#541, #865):** use o URL da saída do `pr-comment`, guardado numa variável (`url="$(oute-swarm pr-comment <n> --body-file <arquivo>)"`), nunca digitado nem montado à mão, e só com código 0.
   - **Saída dos gates em arquivo (#541):** cada gate vai para um arquivo (`… > "$d/<gate>.out" 2>&1`), e a worktree só sai depois de a falha ser lida e copiada para o relatório.
   - **Plano B** (sem a skill), só leitura (`gh pr view <n> --json body,files,headRefOid,statusCheckRollup`, `gh pr diff <n>`, `gh issue view <issue> --json title,body,comments`), com o `headRefOid` auditado no resumo:
-    1. **Issue:** `Closes #n` só se o PR cumpre todos os critérios de aceite; senão `Refs #n` + `## Falta`. Critério de pós-deploy (`ship`) não conta para `Closes` × `Refs`, mas vai no `## Falta` com a marca `(ship)`. Aponte o que foi além do pedido.
+    1. **Issue:** `Closes #n` só se o PR cumpre todos os critérios de aceite; senão `Refs #n` + `## Falta`. Critério `(ship)` (pós-deploy) não conta e vai no `## Falta`. Aponte o que foi além do pedido.
     2. **Gates:** as regras e "Validar antes do PR" do `AGENTS.md` da branch base: o que o PR diz ter rodado, CI verde no head (pendente e falha não contam; pulado só de revisor externo, ex.: CodeRabbit, com SonarCloud pass), changelog como a base pede (no oute-agent: fragmento em `changelog.d/<issue>-<slug>.md`, sem editar o `CHANGELOG.md`), modo `100755`, aviso de release se muda a imagem.
     3. **Superfície sensível** (Dockerfile, entrypoint, compose/portas, nada em `0.0.0.0`, `scripts/oute` no bash 3.2, `.github/workflows/`, segredos): leia esse diff inteiro e cite. Segredo exposto, rede escondida, ofuscação ou ampliação de privilégio: não peça merge nem repasse ajuste; mostre a evidência ao Bardi e espere.
-  - **Outras rodadas:** confira os PRs abertos de outras rodadas no repo (`oute-swarm list`, `gh pr list --state open --json number,headRefName,files`) e diga se algum entra nos mesmos arquivos (fora de registro compartilhado).
-  - **Decisão pela ação recomendada** da auditoria (no plano B, pela sua conclusão):
-    - `merge como está` (SHOULD-FIX/NIT não seguram) → confira que o `headRefOid` atual é o auditado (mudou: audite o novo). Com a autorização da rodada (`merge.md`), vá direto ao merge; sem ela, peça ao Bardi (abaixo).
-    - `ajustar antes do merge` → repasse o ajuste por `tell`.
-    - `perguntar ao autor` ou `não fazer merge` → mostre ao Bardi e espere a decisão.
+  - **Outras rodadas:** diga se algum PR aberto de outra rodada do repo (`oute-swarm list`, `gh pr list --state open --json number,files`) toca os mesmos arquivos (fora de registro compartilhado).
+  - **Decisão pela ação recomendada** da auditoria (no plano B, pela sua conclusão; #950):
+    - `merge como está` (SHOULD-FIX, NIT e teste pós-deploy, `(ship)`, não seguram) → confira que o `headRefOid` atual é o auditado (mudou: audite o novo). Com a autorização da rodada (`merge.md`), vá direto ao merge; sem ela, peça ao Bardi (abaixo).
+    - `ajustar antes do merge`, ou `não fazer merge` com correção recomendada (segurança inclusive, fora o item 3 do plano B) → `tell` da correção, **sem perguntar**; pergunte só se ela muda escopo ou produto.
+    - `perguntar ao autor` ou `decisão do Bardi` → mostre ao Bardi e espere.
+    - Pergunta que não segura o PR (deploy, issue, lição) não adia `tell` nem merge.
   - **Conferência das referências (#485):** grave o pedido num arquivo e rode `oute-refcheck <arquivo>`. `quebrada` ou `nao-abre` (inclui `/tmp` e scratchpad): corrija, tire ou declare. `nao-conferido`: diga que não foi conferida. Se a referência sustenta a frase, quem confere é você.
   - **Formato do pedido de merge (#479):** a decisão e as opções primeiro; o detalhe depois, ou por link.
-    1. **Primeira linha:** a decisão, com o PR (ex.: `Decisão: fazer merge do #75?`); abaixo, as opções numeradas (`1. fazer merge do #75`, `2. ajustar o #75 antes`).
-    2. **Cada achado traz a decisão que pede do Bardi:** `<achado> → decisão: <o que o Bardi escolhe>`. Achado sem decisão vai depois, ou só no link.
-    3. **Nenhuma recomendação que a auditoria não fez.** Sua recomendação leva `recomendação do dispatcher:`. Nunca atribua à auditoria, a outro documento ou ao Bardi o que ele não disse.
-    4. **A condição da auditoria aparece inteira**, como ela a escreveu (ex.: `só vale com o ensaio cumprido`), com o "só se", o "pelo menos" e o "antes de".
+    1. **Primeira linha:** a decisão, com o PR (ex.: `Decisão: fazer merge do #75?`); abaixo, as opções numeradas.
+    2. **Cada achado traz a decisão que pede do Bardi:** `<achado> → decisão: <o que o Bardi escolhe>`. Achado sem decisão vai depois.
+    3. **Nenhuma recomendação que a auditoria não fez.** Sua recomendação leva `recomendação do dispatcher:`.
+    4. **A condição da auditoria aparece inteira**, como ela a escreveu, com o "só se", o "pelo menos" e o "antes de".
     5. **Depois das opções:** o resumo, os achados sem decisão e o `headRefOid` auditado, em `docs/pt-controlado.md`.
     6. **O pedido vai para a página da rodada, não para a aba (#508):** os itens 1 a 5 em `~/.oute/swarm/{{ID}}/etapas/merge-<pr>.r1.md` (uma etapa por PR; revisão seguinte `r2`; head novo = revisão nova, e a opção que citava o head antigo não vale), pelo fluxo do §4.3 (passos 1 a 6): `oute-swarm step review merge --pr <pr> --writer <o id do seu modelo> --fontes <arquivo>` e `oute-swarm step publish merge --pr <pr>`. Fontes: o texto e o link do comentário da auditoria e `gh pr view <pr>` (`headRefOid`, CI). **Na aba, só isto:** a linha de decisão, as opções numeradas e o link `https://agent-studio.oute.pro/rodada?id={{ID}}#etapa-merge-<pr>`; a opção da aba segue sendo a confirmação (PR, estratégia e head curto), e o texto da página não a substitui. Rode `oute-swarm ask` com o link na pergunta e pare.
