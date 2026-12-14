@@ -461,6 +461,18 @@ OUTE_WATCH_CLOCK="$FAKE/clock" watch
 check "muda: nada antes de 30 min da última mudança"     [ -z "$(grep -F '[pendencia]' "$FAKE/log.p4")" ]
 check "muda: sai com o check vermelho, contado da mudança" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto, CI vermelho: lint" ]
 
+# 951. head novo (push) zera o relógio do PR aberto: push aos 25 min, nada aos 31 (só 6 min do push), sai aos 56 contado do push
+CASE=pendhead; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
+clock "$T0"
+hook 1 $((T0 + 1500)) "fake-pr $B OPEN"
+hook 2 $((T0 + 1860)) 'cp "$STATE/log" "$FAKE/log.p3" 2>/dev/null || : > "$FAKE/log.p3"'
+hook 3 $((T0 + 3360))
+echo : > "$FAKE/on-sleep-4"
+OUTE_WATCH_CLOCK="$FAKE/clock" watch
+check "951 head novo: nada 6 min depois do push"           [ -z "$(grep -F '[pendencia]' "$FAKE/log.p3")" ]
+check "951 head novo: sai contado do push, sem o sha na linha" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto" ]
+
 # sessão done sem PR sai; PR mergeado com a sessão done, e sessão working sem PR, não são pendência
 CASE=pendsessao; round "$CASE"
 clock "$T0"
@@ -498,7 +510,7 @@ clock "$T0"
 hook 1 $((T0 + 1000))
 echo : > "$FAKE/on-sleep-2"
 OUTE_WATCH_STALL_S=abc OUTE_WATCH_CLOCK="$FAKE/clock" watch
-check "prazo: valor inválido usa o padrão (600 s, #939), sai aos 16 min" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 16 min ou mais, sem mudança: PR #12 aberto" ]
+check "prazo: valor inválido usa o padrão (180 s, #949), sai aos 16 min" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 16 min ou mais, sem mudança: PR #12 aberto" ]
 
 # 821, L4: pendência com pergunta ao Bardi sem resposta sobre o item não sai; sem pergunta sai (acima); outro item sai;
 # depois da resposta, sai. A pergunta casa com o número inteiro: "#12" não casa com "#120"
@@ -547,9 +559,13 @@ FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN
 clock "$T0"
 echo "$(date -u +%FT%TZ) pergunta PR #12: mergear agora? 1 sim 2 não" >> "$STATE/log"
 hook 1 $((T0 + 1860)); hook 2 $((T0 + 2100)) 'echo "$(date -u +%FT%TZ) resposta" >> "$STATE/log"'
-echo : > "$FAKE/on-sleep-3"
+hook 3 $((T0 + 2400)) 'cp "$STATE/log" "$FAKE/log.p4" 2>/dev/null || : > "$FAKE/log.p4"'
+hook 4 $((T0 + 3960))
+echo : > "$FAKE/on-sleep-5"
 OUTE_WATCH_CLOCK="$FAKE/clock" watch
-check "L4 pergunta respondida: a pendência volta a sair, com o relógio de antes" [ "$(pend_events)" == "[pendencia] 1 parada(s) há 35 min ou mais, sem mudança: PR #12 aberto" ]
+# #951: o relógio fica parado enquanto a pergunta está aberta e conta da resposta (antes saía logo, com a idade da noite)
+check "951 pergunta respondida: nada logo depois da resposta" [ -z "$(grep -F '[pendencia]' "$FAKE/log.p4")" ]
+check "951 pergunta respondida: sai contado da resposta"   [ "$(pend_events)" == "[pendencia] 1 parada(s) há 31 min ou mais, sem mudança: PR #12 aberto" ]
 
 # 874 (lesson 3). A stopped session whose branch (in worktree <repo>-<slug>) has an open PR gets no `sem PR` and no `done sem PR`
 # pending line, even when the branch name does not carry the session's issue number (the event reads `PR #n open`)
@@ -682,18 +698,54 @@ nwatch() { W_NEW=1 OUTE_WATCH_TELL_CMD="$BIN/fake-tell" OUTE_WATCH_CLOCK="$FAKE/
 tells() { cat "$FAKE/tells" 2>/dev/null || true; return 0; }
 cob_events() { log_events | grep -F '[cobranca]' || true; return 0; }
 
-# sessão done sem PR: pendência aos 11 min, uma cobrança só por episódio, mesmo com a pendência repetindo aos 41 min
+# sessão done sem PR: pendência aos 11 min, uma cobrança só por episódio, mesmo com a pendência repetindo aos 41 min (com os
+# prazos da #939, 600 s e 1800 s; os padrões da #949 estão no caso n-949 abaixo)
 CASE=n-sempr; round "$CASE"
 clock "$T0"
 hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 500)); hook 3 $((T0 + 720)); hook 4 $((T0 + 900)); hook 5 $((T0 + 2520))
 echo : > "$FAKE/on-sleep-6"
-nwatch
+OUTE_WATCH_STALL_S=600 OUTE_WATCH_PEND_REPEAT_S=1800 nwatch
 check "939 sem PR: pendência aos 11 min (padrão novo)"   [ "$(pend_events | head -1)" == "[pendencia] 1 parada(s) há 11 min ou mais, sem mudança: #7 foo: done sem PR" ]
 check "939 sem PR: repete aos 41 min (30 min depois)"    [ "$(pend_events | sed -n 2p)" == "[pendencia] 1 parada(s) há 41 min ou mais, sem mudança: #7 foo: done sem PR" ]
 check "939 sem PR: uma cobrança só, à aba da sessão"     bash -c '[ "$(wc -l <<<"$1" | tr -d " ")" -eq 1 ] && [ "$(cut -f1 <<<"$1")" == "7-foo" ]' _ "$(tells)"
 check "939 sem PR: a mensagem manda abrir o PR ou BLOQUEADO" bash -c 'grep -qF "parada sem PR há 11 min" <<<"$1" && grep -qF "PRONTO #7" <<<"$1" && grep -qF "BLOQUEADO #7" <<<"$1"' _ "$(tells)"
 check "939 sem PR: a mensagem cabe no limite do tell (700)" [ "$(tells | cut -f2 | wc -c)" -le 700 ]
 check "939 sem PR: evento [cobranca] no log"             [ "$(cob_events)" == "[cobranca] #7 foo: parada sem PR há 11 min; tell de retomada enviado" ]
+
+# 949: padrões agressivos. Sessão done sem PR: pendência e cobrança aos 4 min (prazo de 3 min), repetição 10 min depois
+CASE=n-949; round "$CASE"
+clock "$T0"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 200)); hook 3 $((T0 + 300)); hook 4 $((T0 + 600)); hook 5 $((T0 + 900))
+echo : > "$FAKE/on-sleep-6"
+nwatch
+check "949 sem PR: pendência aos 4 min (padrão de 180 s)" [ "$(pend_events | head -1)" == "[pendencia] 1 parada(s) há 4 min ou mais, sem mudança: #7 foo: done sem PR" ]
+check "949 sem PR: repete 10 min depois, aos 14 min"     [ "$(pend_events | sed -n 2p)" == "[pendencia] 1 parada(s) há 14 min ou mais, sem mudança: #7 foo: done sem PR" ]
+check "949 sem PR: cobrança aos 4 min"                   [ "$(cob_events)" == "[cobranca] #7 foo: parada sem PR há 4 min; tell de retomada enviado" ]
+
+# 949: prazo de pergunta. Aberta: nada aos 9 min, um [prazo] aos 11 (prazo de 600 s), nenhum de novo aos 21; respondida, nada
+prazo_events() { log_events | grep -F '[prazo]' || true; return 0; }
+CASE=n-prazo; round "$CASE"
+clock "$T0"
+echo "$(date -u +%FT%TZ) pergunta PR #12: ajustar (recomendado) ou parar? 1 ajustar 2 parar" >> "$STATE/log"
+hook 1 $((T0 + 540)); hook 2 $((T0 + 660)); hook 3 $((T0 + 1260))
+echo : > "$FAKE/on-sleep-4"
+nwatch
+check "949 prazo: um [prazo] aos 11 min, com o texto da pergunta" [ "$(prazo_events)" == "[prazo] pergunta sem resposta há 11 min: PR #12: ajustar (recomendado) ou parar? 1 ajustar 2 parar" ]
+check "949 prazo: a linha vai ao stdout (e à fila com --deliver), igual ao log" grep -qF '[prazo] pergunta sem resposta há 11 min' <<<"$(out_events)"
+CASE=n-prazo-resp; round "$CASE"
+clock "$T0"
+echo "$(date -u +%FT%TZ) pergunta PR #12: ajustar ou parar? 1 ajustar 2 parar" >> "$STATE/log"
+hook 1 $((T0 + 300)) 'echo "$(date -u +%FT%TZ) resposta" >> "$STATE/log"'; hook 2 $((T0 + 900))
+echo : > "$FAKE/on-sleep-3"
+nwatch
+check "949 prazo: pergunta respondida não gera [prazo]"   [ -z "$(prazo_events)" ]
+CASE=n-prazo-off; round "$CASE"
+clock "$T0"
+echo "$(date -u +%FT%TZ) pergunta PR #12: ajustar ou parar? 1 ajustar 2 parar" >> "$STATE/log"
+hook 1 $((T0 + 900))
+echo : > "$FAKE/on-sleep-2"
+OUTE_WATCH_ASK_DEADLINE_S=0 nwatch
+check "949 prazo: OUTE_WATCH_ASK_DEADLINE_S=0 desliga"    [ -z "$(prazo_events)" ]
 
 # PR com CI vermelho e a sessão done: cobrança de correção com o check; a sessão volta a trabalhar e para de novo = episódio novo
 CASE=n-ci; round "$CASE"

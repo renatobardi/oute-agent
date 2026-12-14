@@ -1,0 +1,2 @@
+### Changed
+- **Auditoria reprovada com correção recomendada vai ao worker sem pergunta** (#950). `ajustar antes do merge`, e `não fazer merge` com correção recomendada (segurança inclusive, fora segredo exposto ou código malicioso), viram `tell` direto; o dispatcher só pergunta quando a correção muda escopo ou produto. Teste pós-deploy (`(ship)`) não segura o `merge como está`, e pergunta que não segura o PR (deploy, issue, lição) não adia `tell` nem merge. **Precisa de release** (`docker/swarm/auditoria.md` e `merge.md` vão na imagem).

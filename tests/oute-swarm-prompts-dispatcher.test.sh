@@ -65,7 +65,7 @@ check "watch: roda sozinho na aba, sem o dispatcher armar nada (#761)" grep -qF 
 check "watch: não o rode e não escreva laço próprio (#761)" grep -qF '**não o rode e não escreva laço próprio**' "$FAKE/oute-task.all"
 check "watch: sem a ferramenta Monitor nem reinício (#761)" bash -c '! grep -qF -e "Monitor" -e "reinicie o mesmo comando" -e "timeout_ms" "$1"' _ "$FAKE/oute-task.all"
 check "watch: mensagem sem evento não repete a pergunta (#267)" grep -qF '**Mensagem sem evento novo não é motivo de pergunta:** não repita a pergunta pendente, as opções nem o estado da rodada' "$FAKE/oute-task.all"
-check "watch: fila parada chega ao Bardi pelo tray, sem o dispatcher (#893, #939)" grep -qF 'Fila parada há 10 min chega ao Bardi pelo tray, sem você.' "$FAKE/oute-task.all"
+check "watch: fila parada chega ao Bardi pelo tray, sem o dispatcher (#893, #939, #949: 2 min)" grep -qF 'Fila parada há 2 min chega ao Bardi pelo tray, sem você.' "$FAKE/oute-task.all"
 check "watch: o tell --wait do Claude segue em run_in_background (#364)" grep -qF '`run_in_background`)' "$FAKE/oute-task.all"
 # merges em série (#253): o próximo PR é conferido com a base nova antes de cada merge seguinte
 check "merges em série: passo no §3, depois de cada merge" grep -qF -- '- **Merges em série:** antes de cada merge seguinte, confira o próximo PR com a base nova' "$FAKE/oute-task.all"
@@ -317,11 +317,21 @@ check "766: §3: a marca do Bardi não fecha aba com sessão trabalhando, mas o 
 check "766: §3: abas de rodada antiga não são cobertas e seguem com a opção numerada" grep -qF 'Estas abas são de **outra rodada**' "$D"
 check "766: §3: ação coberta por regra do prompt se executa sem pergunta" bash -c 'l="$(grep -F "Ação coberta por regra deste prompt se executa sem pergunta (#766)" "$1")"; for t in "Fechar a aba depois do merge" "de correção de CI ou de conflito" "abrir o elo seguinte" "ecoe numa linha" "fica para a decisão que a regra **reserva** ao Bardi"; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
 check "767: §3: o registro da espera diz o que, de quem e desde quando, no log da rodada" bash -c 'l="$(grep -F "**Registro da espera (#766, #767).**" "$1")"; for t in "o que espera, de quem e desde quando" ">> ~/.oute/swarm/" "espera: " "sem esse registro não é permitido" "se responde dele"; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
-check "767/939: §3: a conferência periódica é do watch, sem modelo, a cada 10 minutos, com cobrança" bash -c 'l="$(grep -F "**Pendência parada e cobrança (#766, #767, #939):**" "$1")"; for t in "é o \`watch\`, sem modelo" "10 minutos sem mudar" "a cada 30 min" "[pendencia]" "nada sai sem pendência" "você não acorda sozinha" "[cobranca]" "não repita esse \`tell\`"; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
-check "767/939: §3: os tipos [pendencia] e [cobranca] estão na lista de eventos do watch" grep -qF '`[pendencia]` e `[cobranca]` (abaixo)' "$D"
+check "767/939/949: §3: a conferência periódica é do watch, sem modelo, a cada 3 minutos, com cobrança" bash -c 'l="$(grep -F "**Pendência parada e cobrança (#766, #767, #939, #949):**" "$1")"; for t in "é o \`watch\`, sem modelo" "3 minutos sem mudar" "a cada 10 min" "[pendencia]" "nada sai sem pendência" "você não acorda sozinha" "[cobranca]" "não repita esse \`tell\`"; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
+check "767/939: §3: os tipos [pendencia] e [cobranca] estão na lista de eventos do watch" grep -qF '`[pendencia]`, `[cobranca]` e `[prazo]` (abaixo)' "$D"
 # 893: pergunta pendente não segura a entrega; a razão de adiar vai ao log; qualquer mensagem do Bardi manda ler o fim do log
 check "893: §3: a entrega adiada traz a razão no log e pergunta pendente não adia" bash -c 'l="$(grep -F "o \`watch\` não digita" "$1")"; for t in "pergunta pendente não segura a entrega" "razão no log: \`watch entrega adiada: …\`" "ficam só no log"; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
 check "879: §3: ao receber qualquer mensagem do Bardi, lê o fim do log antes de responder" grep -qF '**Ao receber qualquer mensagem do Bardi, leia o fim do log antes de responder.**' "$D"
+# #950: auditoria reprovada com correção recomendada vai ao worker sem pergunta; teste pós-deploy não segura o merge;
+# pergunta que não segura o PR não adia tell nem merge
+check "950: §3: não fazer merge com correção recomendada → tell sem perguntar" grep -qF -- '`não fazer merge` com correção recomendada (segurança inclusive, fora o item 3 do plano B) → `tell` da correção, **sem perguntar**' "$D"
+check "950: §3: teste pós-deploy não segura o merge como está" grep -qF -- 'SHOULD-FIX, NIT e teste pós-deploy, `(ship)`, não seguram' "$D"
+check "950: §3: pergunta que não segura o PR não adia tell nem merge" grep -qF -- 'Pergunta que não segura o PR (deploy, issue, lição) não adia `tell` nem merge.' "$D"
+check "950: §3: fora da autorização só não fazer merge sem correção recomendada" grep -qF -- '`não fazer merge` sem correção recomendada, achado de segurança' "$D"
+# #949: prazo de pergunta. O dispatcher segue a recomendação reversível depois de 10 min; merge, deploy, host e sem recomendação esperam
+check "949: §3: [prazo] é tipo de evento" grep -qF -- '`[pendencia]`, `[cobranca]` e `[prazo]` (abaixo)' "$D"
+check "949: §3: [prazo]: segue a recomendação reversível, fecha a pergunta e avisa" bash -c 'l="$(grep -F "**\`[prazo]\` (#949):**" "$1")"; for t in "há 10 min" "Opção recomendada e reversível" "\`oute-swarm answered\`" "seguido pelo prazo" "Merge fora da autorização, deploy, host, apagar, segredo ou sem recomendação: espere."; do grep -qF -e "$t" <<<"$l" || { echo "falta: $t" >&2; exit 1; }; done' _ "$D"
+check "949: §3: auditoria começa com a sessão parada, sem esperar o CI; merge exige CI verde no head auditado" grep -qF -- 'audite o PR** assim que a sessão parar com ele, em segundo plano, **sem esperar o CI** (#949): o merge exige CI verde no head auditado; CI vermelho vai junto no `tell` do ajuste.' "$D"
 guarda_check
 guarda_stop
 check_end

@@ -26,7 +26,7 @@
 #              [--subscription <assinatura>]        --subscription: a escolha só desta sessão (sem ela, a da rodada)
 #   oute-swarm tell <n>-<slug> "<mensagem>"         repassa uma decisão/instrução do Bardi à sessão parada (digita,
 #              [--force]                            confere o campo e só então Enter). --force (só o Bardi): sessão ocupada
-#              [--wait [--timeout <s>]]             --wait: espera a sessão parar (relê a cada 5 s, OUTE_SWARM_TELL_POLL) e
+#              [--wait [--timeout <s>]]             --wait: espera a sessão parar (relê a cada 2 s, OUTE_SWARM_TELL_POLL) e
 #                                                   envia; sem --force; timeout padrão 600 s, recusa final com código 3
 #                                                   2º envio à sessão que voltou ocupada, sem [sessao] parada no log depois: recusado (#786)
 #                                                   campo com texto (o rascunho do Bardi): nada digitado, mensagem NÃO entregue, código 7;
@@ -49,7 +49,7 @@
 #   oute-swarm dark-parada deploy                   (usado pelo juiz, #844) o verify do deploy falhou e o rollback já rodou: grava dark_parada=deploy
 #                                                   no meta; o spawn recusa com código 9 (o juiz fecha a rodada)
 #   oute-swarm close <n>-<slug>|--all [--yes]      fecha a(s) aba(s) do herdr da rodada (encerra o agente). Sem --yes: só mostra
-#   oute-swarm watch [--interval s] [--round ID]    uma linha por mudança real da rodada (monitor do dispatcher Claude)
+#   oute-swarm watch [--interval s] [--round ID]    uma linha por mudança real, a cada 15 s (#949; OUTE_WATCH_INTERVAL)
 #              [--deliver]                          --deliver: em vez de depender do harness, digita os eventos (agrupados, numa
 #                                                   mensagem) no campo do dispatcher parado; nunca com ele ocupado nem sem achar
 #                                                   o campo; o resto fica na fila (watch.queue) e tudo vai ao log
@@ -913,7 +913,7 @@ cmd_tell() {
   [[ -z "$timeout" ]] || (( wait )) || die "--timeout só vale com --wait"
   [[ -z "$timeout" || "$timeout" =~ ^[0-9]+$ ]] || die "--timeout precisa de um número inteiro de segundos: $timeout"
   timeout="${timeout:-600}"
-  poll="${OUTE_SWARM_TELL_POLL:-5}"
+  poll="${OUTE_SWARM_TELL_POLL:-2}"
   [[ -n "${HERDR_ENV:-}" ]] || die "rode dentro do herdr"
   want="$(slugify "$want")"
   # quebra de linha no send-text viraria Enter sem conferência: a mensagem vai numa linha só, sem controles
@@ -1474,7 +1474,7 @@ w_diff() {
 }
 
 w_check_merged_issues() {
-  local k pr_num issue_num ts_merged now_ts elapsed delay="${OUTE_WATCH_ISSUE_DELAY:-120}"
+  local k pr_num issue_num ts_merged now_ts elapsed delay="${OUTE_WATCH_ISSUE_DELAY:-30}"
   for k in "${!W_CUR[@]}"; do
     [[ "$k" == "merged|"* ]] || continue
     pr_num="${k#merged|}"
@@ -1492,10 +1492,10 @@ w_check_merged_issues() {
   done
 }
 
-# pendência parada (#766, da #767): PR aberto, CI vermelho em PR aberto, sessão parada sem PR ou `tell` não entregue que ficam 10 minutos sem
-# mudar (OUTE_WATCH_STALL_S, em segundos, padrão 600; era 1800 até a #939). Sem modelo: o dispatcher não acorda para conferir, e o `watch` entrega
+# pendência parada (#766, da #767): PR aberto, CI vermelho em PR aberto, sessão parada sem PR ou `tell` não entregue que ficam 3 minutos sem
+# mudar (OUTE_WATCH_STALL_S, em segundos, padrão 180; 600 até a #949, 1800 até a #939). Sem modelo: o dispatcher não acorda para conferir, e o `watch` entrega
 # uma linha só, `[pendencia]`, com tudo o que está parado. O estado de cada pendência é `pend|<id>` = `<estado>|<desde, epoch>`;
-# mudou o estado, o relógio recomeça. A linha sai uma vez e volta no máximo a cada 30 min (OUTE_WATCH_PEND_REPEAT_S, padrão 1800;
+# mudou o estado (no PR, também o head: push novo, #951), o relógio recomeça. A linha sai uma vez e volta no máximo a cada 10 min (OUTE_WATCH_PEND_REPEAT_S, padrão 600, #949; 1800
 # foi 7200 da kaizen swarm-1027-0802 até a #939) enquanto houver pendência parada (`pendemit`); a 1ª passada
 # da rodada não emite. Sem pendência, ou nenhuma parada o bastante, nada sai.
 # Cobrança (#939, OUTE_WATCH_NUDGE, padrão 1; 0 desliga): sem esperar o dispatcher, o watch manda um `tell` à sessão parada
@@ -1576,11 +1576,31 @@ w_nudge() {
   fi
   return 0
 }
+# prazo de pergunta (#949): pergunta ao Bardi (`ask`) sem `resposta` há OUTE_WATCH_ASK_DEADLINE_S (padrão 600; 0 desliga) sai
+# uma vez como `[prazo]`. O dispatcher segue a recomendação dela se for reversível (acompanhamento.md). O relógio de cada
+# pergunta (`ask|<linha do log>`) começa quando o watch a vê; a 1ª passada não emite
+w_prazo() {
+  local quiet="$1"
+  local lim="${OUTE_WATCH_ASK_DEADLINE_S:-600}" now n txt since
+  [[ "$lim" =~ ^[0-9]+$ ]] || lim=600
+  now="$(w_now)"
+  while IFS=$'\t' read -r n txt; do
+    [[ -n "$n" ]] || continue
+    since="${W_PREV[ask|$n]:-$now}"; [[ "$since" =~ ^[0-9]+$ ]] || since="$now"
+    W_CUR["ask|$n"]="$since"
+    if [[ -n "${W_PREV[prazo|$n]:-}" ]]; then W_CUR["prazo|$n"]=1; continue; fi
+    (( lim > 0 && ! quiet && now - since >= lim )) || continue
+    W_CUR["prazo|$n"]=1
+    w_ev prazo "pergunta sem resposta há $(( (now - since) / 60 )) min: ${txt:0:200}"
+  done < <(awk '$2 == "pergunta" { sub(/^[^ ]+ pergunta /, ""); p[NR] = $0 } $2 == "resposta" { split("", p) } END { for (k in p) print k "\t" p[k] }' \
+             "$W_STATE/log" 2>/dev/null | sort -n || true)
+  return 0
+}
 w_stalled() {
-  local quiet="$1" stall="${OUTE_WATCH_STALL_S:-600}" rep="${OUTE_WATCH_PEND_REPEAT_S:-1800}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr
-  local -A cur=() refs=() owner=() why=()
-  [[ "$stall" =~ ^[0-9]+$ ]] || stall=600
-  [[ "$rep" =~ ^[0-9]+$ ]] || rep=1800
+  local quiet="$1" stall="${OUTE_WATCH_STALL_S:-180}" rep="${OUTE_WATCH_PEND_REPEAT_S:-600}" now k id st old since last pr slug iid has desc="" n=0 oldest=0 age ask rr held
+  local -A cur=() refs=() owner=() why=() sig=()
+  [[ "$stall" =~ ^[0-9]+$ ]] || stall=180
+  [[ "$rep" =~ ^[0-9]+$ ]] || rep=600
   now="$(w_now)"
   for k in "${!W_CUR[@]}"; do
     case "$k" in
@@ -1592,6 +1612,7 @@ w_stalled() {
         done
         [[ "${W_CUR[merge|$pr]:-}" != conflict ]] || st+=", em conflito"
         cur["pr|$pr"]="PR $(w_ref "$pr") $st"; refs["pr|$pr"]="$(w_ref "$pr")"
+        sig["pr|$pr"]="${cur["pr|$pr"]} @${W_CUR[head|$pr]:-}"   # head novo recomeça o relógio (#951)
         if [[ "$st" == *"CI vermelho"* ]]; then
           iid="${k#pr|"$pr"|}"; owner["pr|$pr"]="$(w_owner "$iid")"; why["pr|$pr"]="ci|$pr|${st#aberto, CI vermelho: }"
         fi ;;
@@ -1614,11 +1635,13 @@ w_stalled() {
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
     old="${W_PREV[pend|$id]:-}"; since="${old##*|}"; old="${old%|*}"
-    [[ -n "${W_PREV[pend|$id]:-}" && "$old" == "${cur[$id]}" && "$since" =~ ^[0-9]+$ ]] || since="$now"
-    W_CUR["pend|$id"]="${cur[$id]}|$since"
+    [[ -n "${W_PREV[pend|$id]:-}" && "$old" == "${sig[$id]:-${cur[$id]}}" && "$since" =~ ^[0-9]+$ ]] || since="$now"
+    # item com pergunta ao Bardi ainda sem resposta espera o Bardi: não entra como parada (#821, L4), e o relógio fica parado
+    # nela: depois da resposta conta da resposta, não da noite inteira (#951)
+    held=0; w_pergunta_cita "$ask" "${refs[$id]:-}" "$rr" && held=1
+    (( held )) || W_CUR["pend|$id"]="${sig[$id]:-${cur[$id]}}|$since"
     age=$(( now - since ))
-    # item com pergunta ao Bardi ainda sem resposta espera o Bardi: não entra como parada (#821, L4). O relógio segue contando
-    if (( age >= stall )) && ! w_pergunta_cita "$ask" "${refs[$id]:-}" "$rr"; then
+    if (( age >= stall && ! held )); then
       desc+="${desc:+; }${cur[$id]}"; n=$((n + 1))
       (( age <= oldest )) || oldest="$age"
       (( quiet )) || [[ -z "${owner[$id]:-}" ]] || w_nudge "$id" "${owner[$id]}" "${why[$id]}" "$since" "$age"
@@ -1638,14 +1661,14 @@ w_stalled() {
 # que o Bardi está digitando, nem às cegas num diálogo). Qualquer outra situação adia: a fila fica e a próxima passada
 # tenta de novo. Cada motivo de adiamento vai ao log uma vez, até a situação mudar. Pergunta pendente ao Bardi não adia
 # (#893): a resposta dele não passa pela fila, e segurar a fila pararia as outras sessões da rodada até ele responder.
-# Fila parada há OUTE_WATCH_DLV_STALL_S (padrão 600; era 3600 até a #939) vira `[aviso]` só no log, que chega ao tray sem modelo (#893).
+# Fila parada há OUTE_WATCH_DLV_STALL_S (padrão 120, #949; 600 até ela, 3600 até a #939) vira `[aviso]` só no log, que chega ao tray sem modelo (#893).
 w_dlv_wait() {
   local why="$1" now max
   if [[ "$why" != "$W_DLV_WHY" ]]; then
     slog "$W_STATE" "$(date -u +%FT%TZ) watch entrega adiada: $why ($(wc -l < "$W_STATE/watch.queue" | tr -d ' ') evento(s) na fila)"
     W_DLV_WHY="$why"
   fi
-  now="$(w_now)"; max="${OUTE_WATCH_DLV_STALL_S:-600}"
+  now="$(w_now)"; max="${OUTE_WATCH_DLV_STALL_S:-120}"
   (( W_DLV_SINCE )) || W_DLV_SINCE="$now"
   if (( ! W_DLV_ALARM && now - W_DLV_SINCE >= max )); then
     w_ev aviso "entrega ao dispatcher parada há $(( (now - W_DLV_SINCE) / 60 )) min: $why" log
@@ -1733,7 +1756,7 @@ w_renew() {
 }
 
 cmd_watch() {
-  local interval=60 round="" main since sfile tmp k v first=1 hadq
+  local interval="${OUTE_WATCH_INTERVAL:-15}" round="" main since sfile tmp k v first=1 hadq
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --interval) interval="${2:?}"; shift 2 ;;
@@ -1771,6 +1794,7 @@ cmd_watch() {
     w_snapshot "$W_STATE" "$main" "$since"
     (( first )) || { w_diff; w_check_merged_issues; }
     w_stalled "$first"
+    w_prazo "$first"
     first=0
     # o recomeço do contexto só numa passada em que a fila já estava vazia: evento entregue agora deixa o dispatcher trabalhando (#752)
     hadq=0; [[ ! -s "$W_STATE/watch.queue" ]] || hadq=1
