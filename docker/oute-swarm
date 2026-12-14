@@ -1708,6 +1708,23 @@ w_dlv_clear() {
   return 0
 }
 
+# w_turno_fechado <rodada>: 0 se a conversa do dispatcher Claude (o .jsonl mais novo da pasta de projeto da worktree da
+# rodada, `~/.claude/projects/*-<rodada>`) encerrou o turno: o último registro de conversa é o fim do turno (`system`
+# `turn_duration`, ou `assistant` com `end_turn`). Sem transcript, ou ilegível (linha sendo escrita), 1 (#953)
+w_turno_fechado() {
+  local id="$1"
+  local dir f r
+  dir="$(ls -dt "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*-"$id" 2>/dev/null | head -1)" || dir=""
+  [[ -n "$dir" ]] || return 1
+  f="$(ls -t "$dir"/*.jsonl 2>/dev/null | head -1)" || f=""
+  [[ -n "$f" ]] || return 1
+  r="$(tail -n 40 "$f" | jq -rs '[.[] | select(.type == "user" or .type == "assistant" or .type == "api-request"
+        or (.type == "system" and .subtype == "turn_duration"))] | last
+        | if . == null then "?" elif .type == "system" or (.type == "assistant" and .message.stop_reason == "end_turn") then "fim"
+          else "turno" end' 2>/dev/null)" || return 1
+  [[ "$r" == fim ]]
+  return $?
+}
 w_deliver() {
   local q="$W_STATE/watch.queue" pane agents agent st line body="" n=0 text sf field
   if [[ ! -s "$q" ]]; then w_dlv_clear; return 0; fi
@@ -1717,6 +1734,9 @@ w_deliver() {
   if [[ "$agent" == - || "$agent" == null ]]; then w_dlv_wait "nenhum agente no pane $pane do dispatcher"; return 0; fi
   case "$st" in
     idle|done) ;;
+    # #953: o herdr conta subagente em background como `working`; turno encerrado no transcript = livre para digitar. O `st`
+    # segue `working` no send_field: sem ctrl+c, que pararia o subagente
+    working) [[ "$agent" == claude ]] && w_turno_fechado "$(basename "$W_STATE")" || { w_dlv_wait "dispatcher ocupado ($st)"; return 0; } ;;
     *) w_dlv_wait "dispatcher ocupado ($st)"; return 0 ;;
   esac
   # campo achado e vazio; o texto da sessão aberta no campo vira "campo com texto" (o Bardi digitando)

@@ -1,0 +1,2 @@
+### Fixed
+- **Entrega do `watch` com subagente em background** (#953). O herdr marca o dispatcher como `working` enquanto um subagente roda em segundo plano, e a entrega ficava adiada (12 min na rodada swarm-1213-2137). Com o dispatcher Claude `working`, o `watch` lê o transcript da conversa dele (`~/.claude/projects/*-<rodada>`) e entrega quando o turno terminou (`turn_duration` ou `end_turn`), sem `ctrl+c`, que pararia o subagente; sem transcript ou com o turno aberto, adia como antes. **Precisa de release** (`docker/oute-swarm` vai na imagem).
