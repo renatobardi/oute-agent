@@ -199,6 +199,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && echo "$sum  /tmp/firefox.tar.xz" | sha256sum -c - \
     && mkdir -p /opt/oute && tar -xJf /tmp/firefox.tar.xz -C /opt/oute && rm -f /tmp/firefox.tar.xz \
     && /opt/oute/firefox/firefox --version
+# Go e Postgres para os repos em Go (#961): o auditor e o worker baixavam o Go (go.dev) e um Postgres embutido (npm) a
+# cada sessão, 3 a 4 min por auditoria. O Go do Ubuntu só faz o bootstrap: GOTOOLCHAIN=auto no go.env do GOROOT (o
+# pacote vem com `local`; o go.env vale também nas sessões do ssh) baixa a versão do go.mod do repo pelo proxy do Go,
+# conferida pelo sumdb, para o ~/go do volume oute-home. Postgres: os binários do servidor (initdb, pg_ctl, postgres)
+# no PATH, para o teste subir o próprio banco; nenhum serviço sobe.
+RUN apt-get update && apt-get install -y --no-install-recommends golang-go postgresql \
+    && rm -rf /var/lib/apt/lists/* \
+    && goenv="$(go env GOROOT)/go.env" && sed -i '/^GOTOOLCHAIN=/d' "$goenv" && echo 'GOTOOLCHAIN=auto' >> "$goenv" \
+    && pgbin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" \
+    && for b in initdb pg_ctl postgres; do ln -sf "$pgbin/$b" "/usr/local/bin/$b"; done \
+    && go version && initdb --version
 # oci cli (versão fixa; o pipx não confere hash)
 ARG OCI_CLI_VERSION=3.98.0
 RUN --mount=type=cache,target=/root/.cache \
