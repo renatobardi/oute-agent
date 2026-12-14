@@ -1,2 +1,0 @@
-### Changed
-- **Fechamento sem pergunta sobre issue com `## Falta`** (#969). Issue que fica aberta depois do merge com item de `build` no `## Falta` do PR vira, sem perguntar, uma issue nova com esses itens (link à original e ao PR), e a original é fechada apontando para ela, como o Bardi escolheu para a #67 do oute-draw na rodada swarm-1214-1806. **Precisa de release** (`docker/swarm/fechamento.md` vai na imagem).

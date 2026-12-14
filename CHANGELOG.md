@@ -4,6 +4,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.24] - 2026-12-14
+
+### Changed
+- **Orçamento de tempo na auditoria** (#967). A `oute-aidlc-qa-pr-audit` tem 10 min por auditoria e 6 na reauditoria, sem experimento próprio (fuzz, estresse, base e head lado a lado no navegador) e sem laço de espera (`sleep`, `setInterval`, `gh … --watch`); o que a leitura, o CI e os testes do PR não mostram vira achado `não verificado`, com o teste que provaria. Na rodada swarm-1214-1806, a auditoria do PR #105 do oute-draw levou 36 min, 25 deles esperando um script de comparação que o próprio auditor escreveu. **Precisa de release** (a skill vai na imagem).
+- **Fechamento sem pergunta sobre issue com `## Falta`** (#969). Issue que fica aberta depois do merge com item de `build` no `## Falta` do PR vira, sem perguntar, uma issue nova com esses itens (link à original e ao PR), e a original é fechada apontando para ela, como o Bardi escolheu para a #67 do oute-draw na rodada swarm-1214-1806. **Precisa de release** (`docker/swarm/fechamento.md` vai na imagem).
+
+### Fixed
+- **`[pendencia]` sem falso alarme** (#968). PR aberto com a sessão dele `working`, ou com auditoria em andamento (linha `subagente` que cita o PR há até 15 min, `OUTE_WATCH_AUDIT_S`), não conta como parado; o relógio conta a partir do fim disso. Na rodada swarm-1214-1806, o `watch` avisou "PR #104 e #105 parados há 11, 21, 31, 41 min" com o worker corrigindo um e a auditoria do outro em andamento. **Precisa de release** (`docker/oute-swarm` vai na imagem).
+
 ## [0.8.23] - 2026-12-14
 
 ### Added
