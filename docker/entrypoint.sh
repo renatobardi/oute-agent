@@ -318,7 +318,8 @@ case "$MODE" in
     # sem SHELL o herdr abre o pane em /bin/sh (dash, sem readline: seta para cima vira ^[[A) (#428)
     export SHELL=/bin/bash
     herdr server start >/dev/null 2>&1 || herdr server >/dev/null 2>&1 &
-    # watch das rodadas abertas (#821, L3): o reinício do container os derrubou; religa um por rodada (sem --deliver)
+    # watch das rodadas abertas (#821, L3): o reinício do container os derrubou; religa um por rodada, também na triagem (#974),
+    # e fecha a rodada esquecida (#975); o `oute update` mostra o swarm-religar.log
     if oute-swarm religar </dev/null >"$HOME/.oute/swarm-religar.log" 2>&1; then
       # uma linha por watch religado (ou pulado, com watch vivo): vai ao log do container (#821, achado 7)
       sed 's/^/[oute] religar: /' "$HOME/.oute/swarm-religar.log" >&2

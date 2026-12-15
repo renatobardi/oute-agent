@@ -56,7 +56,8 @@
 #                                                   mensagem) no campo do dispatcher parado; nunca com ele ocupado nem sem achar
 #                                                   o campo; o resto fica na fila (watch.queue) e tudo vai ao log
 #   oute-swarm religar                              (usado pelo boot do container, docker/entrypoint.sh, #821) um watch por rodada
-#                                                   aberta com sessão (sem fechada), com --deliver se a rodada tem dispatcher_pane (#893)
+#                                                   aberta com sessão ou dispatcher (#974), com --deliver se a rodada tem dispatcher_pane
+#                                                   (#893); rodada parada há 3 dias sem sessão aberta ganha `fechada` (#975)
 #   oute-swarm list                                 rodadas (nome e id) com as abas abertas + worktrees de tarefa
 #   oute-swarm switch <n>-<slug>                   (usado pelo dispatcher, #759) sessão parada por cota esgotada (linha `[cota]` do watch):
 #                                                   reabre na próxima assinatura da cadeia da issue (oute-select --next-subscription), na
@@ -632,6 +633,7 @@ cmd_spawn() {
     fi
   fi
   state="$STATE_ROOT/$round"; mkdir -p "$state"; touch "$state/spawned" "$state/closed"; rm -f "$state/fechada"
+  [[ "$round" == avulso ]] || watch_garante "$state"   # #974: o deploy entre a abertura e o spawn derrubou o watch
   if (( ! switch )) && grep -qs "^$slug " "$state/spawned"; then die "$slug já foi aberta nesta rodada"; fi
   # o limite conta as abas abertas agora (spawned menos closed); sessão kaizen (7º campo) não conta
   count="$(awk -v cf="$state/closed" 'BEGIN {while ((getline l < cf) > 0) c[l] = 1} $7 != "kaizen" && !($1 in c)' "$state/spawned" | wc -l)"
@@ -1020,6 +1022,7 @@ cmd_ask() {
   state="$(ask_dir)"
   slog "$state" "$(date -u +%FT%TZ) pergunta $text"
   echo "pergunta registrada na rodada $(basename "$state")"
+  watch_garante "$state"
 }
 
 cmd_answered() {
@@ -1028,6 +1031,7 @@ cmd_answered() {
   state="$(ask_dir)"
   slog "$state" "$(date -u +%FT%TZ) resposta"
   echo "resposta registrada na rodada $(basename "$state")"
+  watch_garante "$state"
 }
 
 # #952: o Bardi escreveu no pane de uma sessão da rodada o que era para o dispatcher (resposta a uma pergunta, pedido de merge).
@@ -1898,27 +1902,80 @@ cmd_watch() {
   done
 }
 
-# religar (#821, L3): o container que reinicia leva junto os watches das rodadas abertas (são processos dele), e o boot não os
-# religava. Religa um watch por rodada aberta com sessão (`spawned`, sem `fechada`). Com `dispatcher_pane` no meta, religa com
-# --deliver (#893): o restore do herdr traz o dispatcher de volta no mesmo pane, e sem a entrega ninguém mais o acorda; se ele
-# não voltou, a fila espera e o `[aviso]` de entrega parada sai. Watch vivo sem entrega é trocado. Chamado pelo
-# docker/entrypoint.sh depois do herdr server. A saída de cada watch vai para <rodada>/watch.out.
+# watch_vivo <pasta da rodada>: há um watch da rodada rodando (watch.pid aponta para um `watch --round <id>` vivo, com --deliver
+# quando a rodada tem dispatcher_pane). O `/proc` sumido (processo morto) é só falso, sem erro na tela (#974)
+watch_vivo() {
+  local d="${1%/}"
+  local id pid cmd pane
+  id="$(basename "$d")"; pid="$(cat "$d/watch.pid" 2>/dev/null || true)"; pane="$(meta_get "$d" dispatcher_pane)"
+  [[ "$pid" =~ ^[0-9]+$ && -r "/proc/$pid/cmdline" ]] || return 1
+  cmd="$( { tr '\0' ' ' < "/proc/$pid/cmdline"; } 2>/dev/null || true)"
+  [[ "$cmd" == *"watch --round $id "* && ( -z "$pane" || "$cmd" == *" --deliver "* ) ]]
+  return $?
+}
+
+# watch_sobe <pasta da rodada>: sobe o watch da rodada em segundo plano, fora do grupo de quem chamou (setsid: o fim da chamada
+# do agente não o leva junto), com --deliver se a rodada tem dispatcher_pane (#893). Saída em <rodada>/watch.out
+watch_sobe() {
+  local d="${1%/}"
+  local id
+  local -a args=() pre=()
+  id="$(basename "$d")"
+  [[ -z "$(meta_get "$d" dispatcher_pane)" ]] || args=(--deliver)
+  if command -v setsid >/dev/null; then pre=(setsid); else pre=(nohup); fi
+  "${pre[@]}" "$0" watch --round "$id" ${args[@]+"${args[@]}"} </dev/null >>"$d/watch.out" 2>&1 &
+  return 0
+}
+
+# sessao_aberta <pasta da rodada>: alguma sessão do `spawned` sem linha no `closed`
+sessao_aberta() {
+  local d="${1%/}"
+  [[ -s "$d/spawned" ]] || return 1
+  awk -v cf="$d/closed" 'BEGIN {while ((getline l < cf) > 0) c[l] = 1} NF && !($1 in c) {achou = 1} END {exit !achou}' "$d/spawned"
+  return $?
+}
+
+# watch_garante <pasta da rodada> (#974): o deploy no meio da rodada derruba o watch, e o boot só religa o que acha; o spawn, o
+# ask e o answered do dispatcher conferem e sobem um watch quando a rodada aberta (com dispatcher_pane) está sem nenhum.
+# OUTE_SWARM_WATCH_GUARD=0 desliga (os testes, com sleep falso, nunca sobem watch por aqui)
+watch_garante() {
+  local d="${1%/}"
+  [[ "${OUTE_SWARM_WATCH_GUARD:-1}" != 0 ]] || return 0
+  round_open "$d" && [[ -n "$(meta_get "$d" dispatcher_pane)" ]] || return 0
+  ! watch_vivo "$d" || return 0
+  watch_sobe "$d"
+  slog "$d" "$(date -u +%FT%TZ) religado o watch da rodada: não havia watch vivo (#974)"
+  echo "oute-swarm: a rodada $(basename "$d") estava sem watch; religado (saída em $d/watch.out)" >&2
+  return 0
+}
+
+# religar (#821, L3): o container que reinicia leva junto os watches das rodadas abertas (são processos dele). Religa um watch
+# por rodada aberta com sessão (`spawned`) ou com dispatcher (`dispatcher_pane` no meta, #974: a rodada ainda na triagem, sem
+# spawn, também precisa do watch, ou o spawn de depois fica sem ninguém que acorde o dispatcher). Com `dispatcher_pane`, religa
+# com --deliver (#893): o restore do herdr traz o dispatcher de volta no mesmo pane. Watch vivo sem entrega é trocado.
+# Rodada aberta sem sessão aberta e sem linha nova no log há OUTE_SWARM_STALE_DAYS dias (padrão 3) é esquecida, não trabalho
+# em curso: ganha a marca `fechada` e a linha `rodada fechada` (#975), e não ganha watch. Chamado pelo docker/entrypoint.sh
+# depois do herdr server; o `oute update` mostra a saída
 cmd_religar() {
-  local d id pid cmd pane
-  local -a args
+  local d id pane dias idade agora
+  dias="${OUTE_SWARM_STALE_DAYS:-3}"; [[ "$dias" =~ ^[0-9]+$ ]] || dias=3
+  agora="$(date +%s)"
   for d in "$STATE_ROOT"/*/; do
     d="${d%/}"; id="$(basename "$d")"
-    round_open "$d" && [[ -s "$d/spawned" ]] || continue
-    # watch vivo da rodada (watch.pid aponta para um `watch --round <id>` em execução): não troca por um sem --deliver (#821, achado 2)
-    pid="$(cat "$d/watch.pid" 2>/dev/null || true)"
-    pane="$(sed -n 's/^dispatcher_pane=//p' "$d/meta" | head -1)"
-    if [[ "$pid" =~ ^[0-9]+$ ]]; then
-      cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
-      if [[ "$cmd" == *"watch --round $id "* && ( -z "$pane" || "$cmd" == *" --deliver "* ) ]]; then echo "watch já ativo, sem religar: $id"; continue; fi
+    round_open "$d" || continue
+    pane="$(meta_get "$d" dispatcher_pane)"
+    [[ -s "$d/spawned" || -n "$pane" ]] || continue
+    if ! sessao_aberta "$d"; then
+      idade="$(stat -c %Y "$d/log" 2>/dev/null || stat -c %Y "$d/meta" 2>/dev/null || echo "$agora")"
+      if (( agora - idade > dias * 86400 )); then
+        date -u +%FT%TZ > "$d/fechada"
+        slog "$d" "$(cat "$d/fechada") rodada fechada (religar: sem sessão aberta e parada há $(( (agora - idade) / 86400 )) dias, #975)"
+        echo "rodada fechada, parada há $(( (agora - idade) / 86400 )) dias sem sessão aberta: $(round_label "$d")"
+        continue
+      fi
     fi
-    args=()
-    [[ -z "$pane" ]] || args=(--deliver)
-    "$0" watch --round "$id" ${args[@]+"${args[@]}"} </dev/null >>"$d/watch.out" 2>&1 &
+    if watch_vivo "$d"; then echo "watch já ativo, sem religar: $id"; continue; fi
+    watch_sobe "$d"
     if [[ -n "$pane" ]]; then echo "watch religado: $id"; else echo "watch religado, sem entrega (rodada sem dispatcher_pane): $id"; fi
   done
   return 0

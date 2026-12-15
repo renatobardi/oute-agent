@@ -1975,6 +1975,15 @@ tray_cmd() {
   return $?
 }
 
+# swarm_religar_resumo (#975): o que o boot fez com as rodadas abertas (watch religado, já ativo, rodada parada fechada), lido do
+# log do religar no container. O deploy no meio de uma rodada não passa calado; sem rodada aberta, não imprime nada
+swarm_religar_resumo() {
+  local out
+  out="$(docker exec -u oute oute-agent bash -c 'cat "$HOME/.oute/swarm-religar.log" 2>/dev/null' 2>/dev/null || true)"
+  [[ -z "$out" ]] || sed 's/^/swarm: /' <<<"$out"
+  return 0
+}
+
 case "${1:-}" in
   "")      # sem argumento: abre o herdr; se a stack não estiver de pé, sobe antes
            docker ps -q -f name='^oute-agent$' -f status=running | grep -q . || "$0" up
@@ -1984,7 +1993,7 @@ case "${1:-}" in
            update_check_branch "$ROOT"
            git -C "$ROOT" pull --tags --ff-only || die "git pull falhou em $ROOT$(update_pull_hint "$ROOT")"
            exec "$ROOT/scripts/oute" _update2 ;;
-  _update2) oute_pull && "$0" down && "$0" up && "$0" version && tray_after_update ;;   # 2ª etapa já com o script novo
+  _update2) oute_pull && "$0" down && "$0" up && swarm_religar_resumo && "$0" version && tray_after_update ;;   # 2ª etapa já com o script novo
   approve) approve "${@:2}" ;;
   deploy-contract) exec "$ROOT/scripts/deploy-contract" "${@:2}" ;;   # #843: valida o .oute/deploy.toml do repo alvo do modo dark
   tray)    tray_cmd "${@:2}" ;;
