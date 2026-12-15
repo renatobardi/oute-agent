@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.25] - 2026-12-15
+
+### Changed
+- **Rodada esquecida fecha no boot, e o `oute update` mostra os watches** (#975). O `religar` fecha (marca `fechada` e linha `rodada fechada`) a rodada aberta sem sessão aberta e sem linha nova no log há mais de 3 dias (`OUTE_SWARM_STALE_DAYS`), em vez de religar um watch para ela a cada boot; havia 4 assim, de outubro e novembro. O `oute update` imprime, depois de subir, o que o boot fez com as rodadas (`swarm: watch religado: …`), para o deploy no meio de uma rodada não passar calado. **Precisa de release** (o `oute-swarm` vai na imagem; o `scripts/oute` vem no `git pull`).
+
+### Fixed
+- **A rodada aberta nunca fica sem watch** (#974). O `religar` do boot passa a religar também a rodada ainda na triagem (com `dispatcher_pane`, sem `spawned`), e o `spawn`, o `ask` e o `answered` do dispatcher sobem um watch com `--deliver` quando a rodada aberta está sem nenhum vivo (linha `religado o watch da rodada` no log). O `religar` não mostra mais o erro do `/proc` quando o `watch.pid` aponta para um processo morto. Na rodada swarm-1214-2002 do oute-draw, o `oute update` das 23:43 UTC caiu na triagem, o boot pulou a rodada e o dispatcher ficou 10h30 sem evento, com os 4 PRs prontos. **Precisa de release** (o `oute-swarm` vai na imagem).
+
 ## [0.8.24] - 2026-12-14
 
 ### Changed
