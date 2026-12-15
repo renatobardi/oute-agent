@@ -736,6 +736,66 @@ rel_religar
 check "religar: watch.pid de processo morto religa a rodada" [ "$OUT" == "watch religado, sem entrega (rodada sem dispatcher_pane): swarm-test" ]
 for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
 
+# #974: o erro do /proc do processo morto não vaza (a linha 1916 da 0.8.24 mostrava "No such file or directory")
+CASE=religarmorto2; round "$CASE"
+bash -c 'exit 0' & DEAD=$!; wait "$DEAD" 2>/dev/null || true
+echo "$DEAD" > "$STATE/watch.pid"
+rel_religar
+check "974 religar: pid morto não escreve erro do /proc"   bash -c '! grep -q "/proc" "$1"' _ "$FAKE/err"
+for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
+
+# #974: rodada na triagem (dispatcher_pane, sem spawned) ganha watch --deliver no boot. Na rodada swarm-1214-2002 do oute-draw,
+# o deploy das 23:43 caiu na triagem, o religar pulou a rodada (sem `spawned`) e o dispatcher ficou 10h30 sem evento
+CASE=religartriagem; dround "$CASE"; rm -f "${STATE:?}/spawned"
+rel_religar
+check "974 religar: rodada na triagem ganha watch com entrega" [ "$OUT" == "watch religado: swarm-test" ]
+for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
+check "974 religar: o watch da triagem roda e termina"     logged "[rodada] swarm-test fechada (oute-swarm close --all); watch encerrado"
+
+# #974: rodada sem dispatcher_pane e sem sessão continua sem watch (o caso "religar" acima); a com sessão, como antes
+
+# #975: rodada aberta sem sessão aberta e sem log novo há mais de 3 dias é fechada pelo religar, sem watch
+CASE=religarvelha; round "$CASE"; echo "7-foo" > "$STATE/closed"
+echo "2026-01-01T00:00:01Z abertura swarm-test" > "$STATE/log"; touch -d '4 days ago' "$STATE/log"
+rel_religar
+check "975 religar: rodada parada há 4 dias é fechada"     [ "$OUT" == "rodada fechada, parada há 4 dias sem sessão aberta: swarm-test" -a -f "$STATE/fechada" ]
+check "975 religar: linha rodada fechada no log"           grep -qE '^[^ ]+ rodada fechada \(religar: sem sessão aberta e parada há 4 dias' "$STATE/log"
+check "975 religar: rodada fechada não ganha watch"        [ ! -e "$STATE/watch.out" ]
+
+CASE=religarrecente; round "$CASE"; echo "7-foo" > "$STATE/closed"
+echo "2026-01-01T00:00:01Z abertura swarm-test" > "$STATE/log"; touch -d '1 day ago' "$STATE/log"
+rel_religar
+check "975 religar: parada há 1 dia continua aberta"       [ "$OUT" == "watch religado, sem entrega (rodada sem dispatcher_pane): swarm-test" -a ! -f "$STATE/fechada" ]
+for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
+
+CASE=religarvelhaaberta; round "$CASE"
+echo "2026-01-01T00:00:01Z abertura swarm-test" > "$STATE/log"; touch -d '9 days ago' "$STATE/log"
+rel_religar
+check "975 religar: velha com sessão aberta não fecha"     [ "$OUT" == "watch religado, sem entrega (rodada sem dispatcher_pane): swarm-test" -a ! -f "$STATE/fechada" ]
+for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
+
+# #974: o ask, o answered e o spawn do dispatcher sobem o watch quando a rodada aberta está sem nenhum
+CASE=garanteask; dround "$CASE"
+OUTE_SWARM_WATCH_GUARD=1 FAKE_WATCH=1 STATE="$STATE" sw ask "quais issues abrir?"
+check "974 ask: código 0"                                  [ "$RC" -eq 0 ]
+check "974 ask sem watch: religa e avisa"                  grep -qF "a rodada swarm-test estava sem watch; religado" <<<"$ERR"
+check "974 ask sem watch: linha no log"                    grep -qE '^[^ ]+ religado o watch da rodada: não havia watch vivo' "$STATE/log"
+for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
+check "974 ask sem watch: o watch religado roda e termina" logged "[rodada] swarm-test fechada (oute-swarm close --all); watch encerrado"
+
+CASE=garantevivo; dround "$CASE"
+bash -c 'exec -a "oute-swarm watch --round swarm-test --deliver" sleep 60' </dev/null >/dev/null 2>&1 & LIVE=$!
+echo "$LIVE" > "$STATE/watch.pid"
+OUTE_SWARM_WATCH_GUARD=1 FAKE_WATCH=1 STATE="$STATE" sw answered
+check "974 answered com watch vivo: nada a religar"        bash -c '! grep -qF "sem watch" <<<"$1" && [ ! -e "$2/watch.out" ]' _ "$ERR" "$STATE"
+kill "$LIVE" 2>/dev/null; wait "$LIVE" 2>/dev/null || true
+
+CASE=garantedesligado; dround "$CASE"
+sw ask "x"
+check "974 ask com a guarda desligada (testes): sem watch" bash -c '! grep -qF "sem watch" <<<"$1" && [ ! -e "$2/watch.out" ]' _ "$ERR" "$STATE"
+check "974 spawn confere o watch antes de abrir a sessão"   grep -qF 'watch_garante "$state"   # #974' "$SWARM"
+check "975 oute update mostra o log do religar"            bash -c 'grep -qF "\"\$0\" up && swarm_religar_resumo &&" "$1/scripts/oute"' _ "$ROOT"
+
 # ---------------------------------------------------------------- #939: vigia ativa (padrões novos e cobrança)
 # W_NEW=1: o watch roda com os padrões do oute-swarm (pendência em 10 min, repetição a cada 30 min, cobrança ligada).
 # A cobrança chama OUTE_WATCH_TELL_CMD (o dublê grava a aba e a mensagem; FAKE_TELL_RC decide o código)

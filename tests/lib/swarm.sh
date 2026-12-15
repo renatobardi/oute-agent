@@ -101,6 +101,9 @@ cp "$ROOT/tests/lib/fake-oute-quota.sh" "$BIN/oute-quota"
 export OUTE_NAMES_PY="$TMP/sem-names.py"
 # carga do container (#623): sem o /proc/loadavg de quem roda o teste (o aviso do spawn dependeria da carga da máquina); o tema `carga` aponta para o arquivo dele
 export OUTE_SWARM_LOADAVG="$TMP/sem-loadavg"
+# watch_garante (#974): o spawn, o ask e o answered não sobem watch nos testes (o sleep falso, sem FAKE_WATCH, deixaria o laço girando);
+# os casos da #974 em tests/oute-swarm-watch.test.sh ligam com OUTE_SWARM_WATCH_GUARD=1
+export OUTE_SWARM_WATCH_GUARD=0
 # a tabela de antes da `zai` (#677): estes testes provam o que o oute-swarm faz com a escolha do seletor, não o conteúdo da tabela do repo (a sessão `zai` entra em ticket próprio)
 # o prompt do dispatcher é o núcleo (docker/swarm.md) e as etapas (docker/swarm/*.md, #753): SWARM_MD_ALL é o texto cru dos
 # dois juntos, para o caso que procura uma regra sem importar em que arquivo ela ficou; SWARM_ST é a pasta das etapas
