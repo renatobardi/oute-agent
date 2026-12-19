@@ -2656,6 +2656,8 @@ cmd_estado() {
 # mergeado, em conflito ou com `mergeable` ainda não calculado; 6 o gh ou o git não responderam; 7 PR atrás da base
 # (`mergeStateStatus` BEHIND: o gh pr merge recusaria com "not up to date"; a sessão atualiza o branch, #880); 8 PR em
 # rascunho (`isDraft`: o gh pr merge recusaria com "is still a draft"; kaizen swarm-1213-0149, #907).
+# 9 PR que muda `web/` sem capturas (#986): só em repo com `docs/design/capturas/` na base; o PR precisa de arquivo em
+# `docs/design/capturas/pr-<n>/` ou de uma linha `Sem mudança de tela: <motivo>` no corpo. Arquivo de teste em `web/` não conta.
 # Só leitura (gh pr view, git fetch).
 # Check SKIPPED/NEUTRAL não é pendente (kaizen swarm-1027-0802: CodeRabbit em SKIPPED travou como "pendente"): qualquer um fora o SonarCloud
 # não bloqueia e sai na linha do ok como `pulou: <check>`; o do SonarCloud, pulado ou ausente, recusa com 4.
@@ -2663,6 +2665,7 @@ cmd_estado() {
 # A missing check with a project present, or any other answer from oute-sonar, still refuses with 4.
 cmd_premerge() {
   local pr="" head="" base="" repo="" main round info st cur_head bref mg mss ci cur_base a v sonar sonar_rc draft
+  local web_ui=0 has_shots=0 no_ui_line=0 shots_dir
   while [[ $# -gt 0 ]]; do
     a="$1"; v="${2:-}"
     case "$a" in
@@ -2682,7 +2685,7 @@ cmd_premerge() {
     [[ -n "$main" ]] || main="$(main_root "$PWD" || true)"
   fi
   [[ -n "$main" ]] || die "repo não identificado (rode na worktree do dispatcher ou passe --repo)"
-  if ! info="$(cd "$main" && gh pr view "$pr" --json state,headRefOid,baseRefName,mergeable,mergeStateStatus,isDraft,statusCheckRollup 2>/dev/null)" || ! jq -e .state >/dev/null 2>&1 <<<"$info"; then
+  if ! info="$(cd "$main" && gh pr view "$pr" --json state,headRefOid,baseRefName,mergeable,mergeStateStatus,isDraft,statusCheckRollup,files,body 2>/dev/null)" || ! jq -e .state >/dev/null 2>&1 <<<"$info"; then
     echo "premerge #$pr: sem resposta do gh"; return 6
   fi
   st="$(jq -r .state <<<"$info")"; cur_head="$(jq -r '.headRefOid // ""' <<<"$info")"
@@ -2724,6 +2727,16 @@ cmd_premerge() {
     if [[ "$sonar_rc" -eq 5 ]]; then ci=pass; sonar="(no SonarCloud project for this repo)"; fi
   fi
   if [[ "$ci" != pass* ]]; then echo "premerge #$pr: recusado, CI não verde ($ci)"; return 4; fi
+  # #986: tela sem capturas. Só vale no repo que usa `docs/design/capturas/` (a pasta existe na base).
+  shots_dir="docs/design/capturas/pr-$pr/"
+  if git -C "$main" cat-file -e "origin/$bref:docs/design/capturas" 2>/dev/null; then
+    web_ui="$(jq -r '[(.files // [])[].path | select(startswith("web/") and (test("\\.test\\.[cm]?[jt]sx?$|/test/") | not))] | length' <<<"$info")"
+    has_shots="$(jq -r --arg d "$shots_dir" '[(.files // [])[].path | select(startswith($d))] | length' <<<"$info")"
+    jq -r '.body // ""' <<<"$info" | grep -qE '^Sem mudança de tela: .+' && no_ui_line=1
+  fi
+  if [[ "$web_ui" -gt 0 && "$has_shots" -eq 0 && "$no_ui_line" -eq 0 ]]; then
+    echo "premerge #$pr: recusado, PR muda web/ sem capturas em $shots_dir nem linha 'Sem mudança de tela: <motivo>' no corpo"; return 9
+  fi
   echo "premerge #$pr: ok, head ${cur_head:0:7}, base ${cur_base:0:7} em $bref, CI verde $sonar${ci#pass}, aberto e sem conflito"
   return 0
 }
