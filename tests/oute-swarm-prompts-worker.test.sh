@@ -204,6 +204,7 @@ check "worker antes do PR: testes que citam o termo alterado (#578)" grep -qF '`
 check "worker antes do PR: só arquivos da issue (#578)" grep -qF '`git diff --name-only origin/main...HEAD` só lista arquivos da própria issue; arquivo de runtime ou binário sai do PR.' "$P"
 check "worker antes do PR: arquivo apagado ou revertido (#578)" grep -qF '`git diff origin/main --stat` não mostra apagado ou revertido que a issue não pediu.' "$P"
 check "worker antes do PR: sem placeholder no prompt"      [ -z "$(grep -o "$NO_PLACEHOLDER_REGEX" "$P")" ]
+check "986: worker: PR de tela traz capturas ou a linha Sem mudança de tela" grep -qF -- "ou a linha \`Sem mudança de tela: <motivo>\` no corpo; sem isso o \`premerge\` recusa o merge (#986)." "$W"
 guarda_check
 guarda_stop
 check_end

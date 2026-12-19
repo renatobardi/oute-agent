@@ -206,6 +206,53 @@ CASE=rascunho-ci-vermelho; pm "$CASE"; prv 12 OPEN "$HEAD1" MERGEABLE '[{"name":
 sw premerge 12 --head "$HEAD1" --base "$BASE"
 check "rascunho com CI vermelho: 8 (a recusa de rascunho vem antes do CI)" rcout 8 "PR em rascunho"
 
+# 9. tela sem capturas (#986): repo com docs/design/capturas/ na base e PR que muda web/ sem pr-<n>/ nem a linha de motivo
+# telas <caso>: como pm, com a pasta docs/design/capturas/ na base (o sinal de que o repo usa capturas)
+telas() {
+  local caso="$1"
+  pm "$caso"
+  mkdir -p "$REPO/docs/design/capturas" && : > "$REPO/docs/design/capturas/.keep"
+  git -C "$REPO" add docs && git -C "$REPO" -c user.email=t@t -c user.name=t commit -q -m capturas
+  git -C "$REPO" push -q origin main
+  BASE="$(git -C "$REPO" rev-parse HEAD)"
+  return 0
+}
+# prvt <arquivos json> [corpo]: o gh pr view falso do PR 12, verde, com files e body
+prvt() {
+  local arquivos="$1" corpo="${2:-}"
+  prv 12 OPEN "$HEAD1" MERGEABLE "$GREEN"
+  jq --argjson f "$arquivos" --arg b "$corpo" '. + {files: ($f | map({path: .})), body: $b}' "$FAKE/prview-12.json" > "$FAKE/prview-12.tmp"
+  mv "$FAKE/prview-12.tmp" "$FAKE/prview-12.json"
+  return 0
+}
+CASE=tela-sem-captura; telas "$CASE"; prvt '["web/src/editor/Editor.tsx"]' "Refs #1"
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "tela sem captura: código 9"                         rcout 9 "premerge #12: recusado, PR muda web/ sem capturas em docs/design/capturas/pr-12/"
+check "tela sem captura: uma linha só, sem a linha de ok"   bash -c '[ "$(wc -l <<<"$1")" -eq 1 ] && ! grep -qF "premerge #12: ok" <<<"$1"' _ "$OUT"
+prvt '["web/src/editor/Editor.tsx","docs/design/capturas/pr-12/05-editor-depois-390.png"]' "Refs #1"
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "tela com captura em pr-12/: código 0"               [ "$RC" -eq 0 ]
+prvt '["web/src/editor/Editor.tsx","docs/design/capturas/pr-11/05-editor-depois-390.png"]' "Refs #1"
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "captura de outro PR não conta: código 9"            rcout 9 "sem capturas em docs/design/capturas/pr-12/"
+prvt '["web/src/dsl/route.ts"]' $'Refs #1\nSem mudança de tela: só o roteamento da DSL'
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "linha Sem mudança de tela com motivo: código 0"     [ "$RC" -eq 0 ]
+prvt '["web/src/dsl/route.ts"]' $'Refs #1\nSem mudança de tela: '
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "linha Sem mudança de tela sem motivo: código 9"     rcout 9 "recusado, PR muda web/"
+prvt '["web/src/dsl/route.test.ts","web/test/cloud-icons.test.mjs","internal/server/ai.go"]' "Refs #1"
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "só teste em web/ e código fora de web/: código 0"   [ "$RC" -eq 0 ]
+CASE=tela-repo-sem-pasta; pm "$CASE"; prvt '["web/src/editor/Editor.tsx"]' "Refs #1"
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "repo sem docs/design/capturas/: a regra não vale, código 0" [ "$RC" -eq 0 ]
+CASE=tela-ci-vermelho; telas "$CASE"
+prv 12 OPEN "$HEAD1" MERGEABLE '[{"name":"test","conclusion":"FAILURE"}]'
+jq '. + {files: [{path: "web/src/editor/Editor.tsx"}], body: ""}' "$FAKE/prview-12.json" > "$FAKE/prview-12.tmp" && mv "$FAKE/prview-12.tmp" "$FAKE/prview-12.json"
+sw premerge 12 --head "$HEAD1" --base "$BASE"
+check "tela sem captura e CI vermelho: 4 (o CI vem antes)" rcout 4 "CI não verde"
+
 guarda_check
 guarda_stop
 check_end
