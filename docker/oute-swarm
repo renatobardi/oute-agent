@@ -509,6 +509,7 @@ cmd_start() {
   [[ -z "$space" ]] || meta_add "$STATE_ROOT/$id" "space=$space"
   (( ! dark )) || meta_add "$STATE_ROOT/$id" "budget=$budget"   # #844: o teto que o spawn confere
   set_round_name_locked "$id"
+  fecha_do_pane "$id"
   rname="$(meta_get "$STATE_ROOT/$id" name)"; rlabel="$(round_label "$STATE_ROOT/$id")"
   others="$(other_rounds "$main" "$id")"
   if [[ -n "$workers" ]]; then wtext="\`$workers\` (escolhido pelo Bardi na abertura, \`--agent $workers\`)"
@@ -555,6 +556,27 @@ cmd_start() {
   slog "$STATE_ROOT/$id" "$(date -u +%FT%TZ) watch --deliver aberto na aba $wpane (dispatcher $dagent, pane $HERDR_PANE_ID)"
   OUTE_TASK_HERE=1 OUTE_SWARM_ID="$id" OUTE_SWARM_MAX="$max" OUTE_SWARM_REPO="$main" \
     exec oute-task --phase "$dphase" -r "$main" "$id" "$dagent" "$prompt"   # dispatcher: fase plan fixa (ADR-02, #219); arch no dark (#842)
+}
+
+# fecha_do_pane <rodada nova> (#979): a rodada nova abriu no pane de dispatcher de outras rodadas ainda abertas. A que não tem
+# sessão aberta é rodada que o dispatcher terminou sem `close --all`: fecha (senão o watch dela digita no dispatcher novo). A com
+# sessão aberta fica, com aviso; o watch dela não entrega mais no pane (pane_dono_novo)
+fecha_do_pane() {
+  local id="$1"
+  local o pane
+  pane="$(meta_get "$STATE_ROOT/$id" dispatcher_pane)"
+  [[ -n "$pane" ]] || return 0
+  for o in "$STATE_ROOT"/*/; do
+    o="${o%/}"
+    [[ "$(basename "$o")" != "$id" ]] && round_open "$o" && [[ "$(meta_get "$o" dispatcher_pane)" == "$pane" ]] || continue
+    if sessao_aberta "$o"; then
+      echo "oute-swarm: aviso: a rodada $(round_label "$o") tem sessão aberta e usava este pane ($pane); o watch dela não entrega mais aqui" >&2
+    else
+      fecha_rodada "$o" "o pane $pane do dispatcher passou para a rodada $id, #979"
+      echo "rodada $(round_label "$o") fechada: sem sessão aberta, e o pane do dispatcher ($pane) agora é desta rodada" >&2
+    fi
+  done
+  return 0
 }
 
 # carga do container (#623): avisa em stderr, sem bloquear, quando a média de 1 min do /proc/loadavg passa de 2 × nproc.
@@ -1070,12 +1092,14 @@ cmd_subagente() {
 }
 
 cmd_close() {
-  local yes=0 all=0 want="" slug pane agent ts tab label id closed=0 pending=0 found=0 failed=0 state
+  local yes=0 all=0 want="" slug pane agent ts tab label id="" closed=0 pending=0 found=0 failed=0 state
   while [[ $# -gt 0 ]]; do
     case "$1" in --yes) yes=1 ;; --all) all=1 ;; -*) die "opção desconhecida: $1" ;; *) want="$(slugify "$1")" ;; esac; shift
   done
   (( all )) || [[ -n "$want" ]] || die "uso: oute-swarm close <n>-<slug>|--all [--yes]"
   [[ -n "${HERDR_ENV:-}" ]] || die "rode dentro do herdr"
+  # #979: rodada sem sessão (triagem sem issue a abrir) fecha também; sem o `spawned`, o round_dir recusava e ela ficava aberta
+  if id="$(round_id)" && [[ -f "$STATE_ROOT/$id/meta" ]]; then touch "$STATE_ROOT/$id/spawned"; fi
   state="$(round_dir)"
   echo "rodada $(basename "$state")"
   while read -r slug pane agent ts tab _; do
@@ -1511,7 +1535,8 @@ w_diff() {
         [[ -z "$old" && -n "$new" ]] || continue
         w_ev tell "$(w_label "$a"): instrução não entregue (campo ocupado ou diálogo na tela); reenvie uma vez com oute-swarm tell" ;;
       falha)
-        if [[ -n "$new" ]]; then w_ev aviso "$a falhou nesta passada; mantendo o último estado conhecido"
+        # só no log (#980): o tray avisa o Bardi; o dispatcher não tem o que fazer com a falha do gh ou do herdr
+        if [[ -n "$new" ]]; then w_ev aviso "$a falhou nesta passada; mantendo o último estado conhecido" log
         else w_ev aviso "$a respondendo de novo" log; fi ;;
     esac
   done < <(printf '%s\n' "${!W_CUR[@]}" "${!W_PREV[@]}" | sort -u \
@@ -1723,9 +1748,21 @@ w_stalled() {
       W_CUR["nudge|$id"]="$since"
     fi
   done < <(printf '%s\n' "${!cur[@]}" | sort)
-  if (( ! quiet && n > 0 && now - last >= rep )); then
-    w_ev pendencia "$n parada(s) há $((oldest / 60)) min ou mais, sem mudança: $desc"
-    W_CUR[pendemit]="$now"
+  # #980: a repetição dobra a cada linha do mesmo episódio (10, 20, 40… min), até OUTE_WATCH_PEND_MAX_S (padrão 14400, 4 h).
+  # O episódio acaba quando não há pendência parada; a próxima volta a 10 min. Na swarm-1215-2251, a #117 esperando um
+  # detalhe do Bardi deu ~100 linhas em 20 h, 51 delas digitadas no dispatcher
+  local gap pmax="${OUTE_WATCH_PEND_MAX_S:-14400}"
+  [[ "$pmax" =~ ^[0-9]+$ ]] || pmax=14400
+  gap="${W_PREV[pendgap]:-0}"; [[ "$gap" =~ ^[0-9]+$ ]] || gap=0
+  if (( n > 0 )); then
+    W_CUR[pendgap]="$gap"
+    if (( ! quiet && now - last >= (gap > 0 ? gap : rep) )); then
+      w_ev pendencia "$n parada(s) há $((oldest / 60)) min ou mais, sem mudança: $desc"
+      W_CUR[pendemit]="$now"
+      if (( gap > 0 )); then gap=$((gap * 2)); else gap="$rep"; fi
+      (( gap <= pmax )) || gap="$pmax"
+      W_CUR[pendgap]="$gap"
+    fi
   fi
   return 0
 }
@@ -1774,9 +1811,87 @@ w_turno_fechado() {
   [[ "$r" == fim ]]
   return $?
 }
+# w_falhas (#980): a falha do gh (ou do herdr) numa passada só vira aviso depois de OUTE_WATCH_FAIL_PASSES passadas seguidas
+# (padrão 3, uns 45 s): a que some na passada seguinte (o mais comum, ~18 s) não gera linha. O estado anterior segue mantido
+# desde a 1ª falha, como antes; só o aviso espera
+w_falhas() {
+  local a c min="${OUTE_WATCH_FAIL_PASSES:-3}"
+  [[ "$min" =~ ^[1-9][0-9]*$ ]] || min=3
+  for a in gh herdr; do
+    [[ -n "${W_CUR[falha|$a]:-}" ]] || continue
+    c="${W_PREV[falhan|$a]:-0}"; [[ "$c" =~ ^[0-9]+$ ]] || c=0
+    c=$((c + 1)); W_CUR["falhan|$a"]="$c"
+    if (( c < min )) && [[ -z "${W_PREV[falha|$a]:-}" ]]; then unset "W_CUR[falha|$a]"; fi
+  done
+  return 0
+}
+
+# w_dispatcher_jsonl <rodada>: o .jsonl mais novo da pasta de projeto da worktree do dispatcher Claude (vazio se não há)
+w_dispatcher_jsonl() {
+  local id="$1" dir f=""
+  dir="$(ls -dt "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*-"$id" 2>/dev/null | head -1)" || dir=""
+  [[ -z "$dir" ]] || f="$(ls -t "$dir"/*.jsonl 2>/dev/null | head -1)" || f=""
+  printf '%s' "$f"
+  return 0
+}
+
+# w_api_erro (#978): o turno do dispatcher Claude que acaba em erro da API (`isApiErrorMessage` na última mensagem do transcript)
+# deixa a rodada parada sem nada pendente que o watch veja (na swarm-1215-0801, 13h50 com a triagem pela metade).
+# - sem login (authentication_failed e afins): `[aviso]` no log (chega ao tray) e a entrega fica retida (`apihold`) até o
+#   transcript sair do erro: digitar para um dispatcher sem login só gera outro erro (na swarm-1215-2251, 7 h assim);
+# - outro erro (server_error, overloaded…): passados OUTE_WATCH_APIERR_S (padrão 120) do erro, um `[dispatcher]` vai à fila
+#   e acorda o dispatcher para retomar. No máximo OUTE_WATCH_APIERR_MAX retomadas (padrão 3) seguidas sem um turno bom no
+#   meio; depois, `[aviso]` no log e mais nenhuma.
+w_api_erro() {
+  local wait="${OUTE_WATCH_APIERR_S:-120}" max="${OUTE_WATCH_APIERR_MAX:-3}" f r kind err ts t now n last
+  [[ "$wait" =~ ^[0-9]+$ ]] || wait=120
+  [[ "$max" =~ ^[0-9]+$ ]] || max=3
+  [[ "$(meta_get "$W_STATE" agent)" == claude ]] || return 0
+  f="$(w_dispatcher_jsonl "$(basename "$W_STATE")")"
+  [[ -n "$f" ]] || return 0
+  r="$(tail -n 60 "$f" | jq -rs '[.[] | select(.type == "user" or .type == "assistant")] | last
+        | if . == null then "" elif .type == "assistant" and .isApiErrorMessage == true then "erro\t\(.error // "erro")\t\(.timestamp // "")"
+          elif .type == "assistant" then "ok" else "" end' 2>/dev/null)" || r=""
+  n="${W_PREV[apin]:-0}"; [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  last="${W_PREV[apits]:-}"
+  if [[ "$r" == ok ]]; then return 0; fi   # turno bom: zera as retomadas (as chaves não passam adiante)
+  W_CUR[apin]="$n"; [[ -z "$last" ]] || W_CUR[apits]="$last"
+  [[ "$r" == erro* ]] || return 0           # a última é do usuário (o evento digitado): espera a resposta do dispatcher
+  IFS=$'\t' read -r kind err ts <<<"$r"
+  [[ "$ts" != "$last" ]] || return 0        # este erro já foi tratado
+  t="$(date -u -d "$ts" +%s 2>/dev/null)" || return 0
+  now="$(w_now)"
+  case "$err" in
+    *authentication*|*oauth*|*invalid_api_key*|*permission*|*billing*)
+      W_CUR[apihold]="$err"
+      if [[ "${W_PREV[apihold]:-}" != "$err" ]]; then
+        w_ev aviso "dispatcher sem login do Claude ($err às $(date -d "@$t" +%H:%M)): rode /login no pane do dispatcher; os eventos esperam na fila" log
+      fi
+      return 0 ;;
+  esac
+  (( now - t >= wait )) || return 0
+  W_CUR[apits]="$ts"
+  if (( n >= max )); then
+    w_ev aviso "dispatcher parou por erro da API ($err) $n vezes seguidas; confira o pane do dispatcher" log
+    return 0
+  fi
+  W_CUR[apin]="$((n + 1))"
+  w_ev dispatcher "o turno do dispatcher parou por erro da API ($err) às $(date -d "@$t" +%H:%M); retome de onde parou (estado.md e log da rodada)"
+  return 0
+}
+
 w_deliver() {
   local q="$W_STATE/watch.queue" pane agents agent st line body="" n=0 text sf field
   if [[ ! -s "$q" ]]; then w_dlv_clear; return 0; fi
+  # #978: dispatcher sem login do Claude: segura a fila até o /login
+  if [[ -n "${W_CUR[apihold]:-}" ]]; then w_dlv_wait "dispatcher sem login do Claude (${W_CUR[apihold]}): rode /login no pane"; return 0; fi
+  # #979: o pane do dispatcher já é de uma rodada mais nova. Sem sessão aberta, esta rodada acabou: fecha; com sessão, não digita
+  local nv
+  nv="$(pane_dono_novo "$W_STATE")"
+  if [[ -n "$nv" ]]; then
+    if ! sessao_aberta "$W_STATE"; then fecha_rodada "$W_STATE" "o pane do dispatcher passou para a rodada $nv, #979"; : > "$q"; return 0; fi
+    w_dlv_wait "o pane do dispatcher agora é da rodada $nv"; return 0
+  fi
   pane="$(sed -n 's/^dispatcher_pane=//p' "$W_STATE/meta" | head -1)"
   agents="$(herdr agent list 2>&1)" || { w_dlv_wait "herdr agent list falhou"; return 0; }
   read -r agent st < <(jq -r --arg p "$pane" '[.. | objects | select(.pane_id? == $p and has("agent_status"))][0] | "\(.agent // "-") \(.agent_status // "-")"' <<<"$agents" 2>/dev/null || echo "- -")
@@ -1823,6 +1938,7 @@ w_renew() {
   local n="${OUTE_SWARM_RESTART_MERGES:-5}" total prev pane agents agent st field cmd sf tab label fails
   [[ "$n" =~ ^[0-9]+$ ]] && (( n > 0 )) || return 0
   [[ ! -s "$W_STATE/watch.queue" && -s "$W_STATE/prompt.md" ]] || return 0
+  [[ -z "$(pane_dono_novo "$W_STATE")" ]] || return 0   # #979: o pane é de outra rodada; o /clear seria no dispatcher dela
   total="$(merges_seen "$W_STATE")"; prev="$(cat "$W_STATE/reinicio.n" 2>/dev/null || echo 0)"
   (( total - prev >= n )) || return 0
   fails="$(cat "$W_STATE/reinicio.falhas" 2>/dev/null || echo 0)"
@@ -1886,6 +2002,8 @@ cmd_watch() {
       rm -f "$W_STATE/watch.pid"; exit 0
     fi
     w_snapshot "$W_STATE" "$main" "$since"
+    w_falhas
+    (( ! W_DELIVER )) || w_api_erro
     (( first )) || { w_diff; w_check_merged_issues; }
     w_stalled "$first"
     w_prazo "$first"
@@ -1935,6 +2053,44 @@ sessao_aberta() {
   return $?
 }
 
+# ultima_atividade <pasta da rodada>: epoch da última linha do log que não é do watch (#979). O watch de uma rodada esquecida
+# grava `[aviso] gh falhou` de horas em horas, e o mtime do log nunca envelhecia; sem linha datada, o mtime do log (ou do meta)
+ultima_atividade() {
+  local d="${1%/}"
+  local ts t
+  ts="$(awk '$2 != "watch" && $1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}T/ {t = $1} END {print t}' "$d/log" 2>/dev/null || true)"
+  if [[ -n "$ts" ]] && t="$(date -u -d "$ts" +%s 2>/dev/null)"; then printf '%s' "$t"; return 0; fi
+  stat -c %Y "$d/log" 2>/dev/null || stat -c %Y "$d/meta" 2>/dev/null || date +%s
+  return 0
+}
+
+# pane_dono_novo <pasta da rodada>: o id da rodada aberta mais nova que usa o mesmo pane de dispatcher (#979): o Bardi abriu
+# outra rodada no pane, e o dispatcher desta já não está lá. Vazio se não há
+pane_dono_novo() {
+  local d="${1%/}"
+  local pane st o ost best="" bst=""
+  pane="$(meta_get "$d" dispatcher_pane)"; st="$(meta_get "$d" started)"
+  [[ -n "$pane" ]] || return 0
+  for o in "$STATE_ROOT"/*/; do
+    o="${o%/}"
+    [[ "$o" != "$d" ]] && round_open "$o" && [[ "$(meta_get "$o" dispatcher_pane)" == "$pane" ]] || continue
+    ost="$(meta_get "$o" started)"
+    [[ "$ost" > "$st" && ( -z "$bst" || "$ost" > "$bst" ) ]] || continue
+    best="$(basename "$o")"; bst="$ost"
+  done
+  printf '%s' "$best"
+  return 0
+}
+
+# fecha_rodada <pasta> <motivo>: marca `fechada` e grava `rodada fechada (<motivo>)` (o oute-emit tira o round.closed dela); o
+# watch da rodada vê a marca e sai
+fecha_rodada() {
+  local d="${1%/}" why="$2"
+  date -u +%FT%TZ > "$d/fechada"
+  slog "$d" "$(cat "$d/fechada") rodada fechada ($why)"
+  return 0
+}
+
 # watch_garante <pasta da rodada> (#974): o deploy no meio da rodada derruba o watch, e o boot só religa o que acha; o spawn, o
 # ask e o answered do dispatcher conferem e sobem um watch quando a rodada aberta (com dispatcher_pane) está sem nenhum.
 # OUTE_SWARM_WATCH_GUARD=0 desliga (os testes, com sleep falso, nunca sobem watch por aqui)
@@ -1966,10 +2122,9 @@ cmd_religar() {
     pane="$(meta_get "$d" dispatcher_pane)"
     [[ -s "$d/spawned" || -n "$pane" ]] || continue
     if ! sessao_aberta "$d"; then
-      idade="$(stat -c %Y "$d/log" 2>/dev/null || stat -c %Y "$d/meta" 2>/dev/null || echo "$agora")"
+      idade="$(ultima_atividade "$d")"   # #979: a última linha que não é do watch
       if (( agora - idade > dias * 86400 )); then
-        date -u +%FT%TZ > "$d/fechada"
-        slog "$d" "$(cat "$d/fechada") rodada fechada (religar: sem sessão aberta e parada há $(( (agora - idade) / 86400 )) dias, #975)"
+        fecha_rodada "$d" "religar: sem sessão aberta e parada há $(( (agora - idade) / 86400 )) dias, #975"
         echo "rodada fechada, parada há $(( (agora - idade) / 86400 )) dias sem sessão aberta: $(round_label "$d")"
         continue
       fi

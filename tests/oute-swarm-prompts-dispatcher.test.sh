@@ -336,6 +336,9 @@ check "949: §3: auditoria começa com a sessão parada, sem esperar o CI; merge
 check "952: §3: [repasse] é tipo de evento e vale como mensagem do Bardi" grep -qF -- '`[repasse]` (o Bardi escreveu no pane de uma sessão: vale como mensagem dele a você, #952)' "$D"
 check "963: fechamento: clean --yes sem perguntar" grep -qF -- '`oute-task clean` (simulação) → `oute-task clean --yes`, sem perguntar (autorização da rodada, #963).' "$D"
 check "969: fechamento: Falta de build vira issue nova e a original fecha, sem perguntar" grep -qF -- 'Com item de `build` no `## Falta`, **sem perguntar (#969)**: issue nova com esses itens (link à original e ao PR) e a original fechada apontando para ela.' "$D"
+# #981: os achados que não seguraram o merge viram uma issue sem pergunta, e a issue aberta pela rodada não vira pergunta no fim
+check "981 fechamento: issue dos achados sem pergunta"     grep -qF 'uma com os achados que não seguraram o merge (#981), não crie issue sem o Bardi pedir. Issue aberta pela rodada vai no resumo, sem pergunta.' "$SWARM_MD_ALL"
+
 guarda_check
 guarda_stop
 check_end
