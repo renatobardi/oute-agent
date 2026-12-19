@@ -199,6 +199,72 @@ echo : > "$FAKE/on-sleep-3"
 OUTE_WATCH_CLOCK="$FAKE/clock" watch
 check "tell entregue: sem evento nem pendência"           [ "$(log_events | grep -c 'não entregue')" -eq 0 ]
 
+# ---------------------------------------------------------------- #978: turno do dispatcher que acaba em erro da API
+# apierr <erro> <epoch>: o transcript do dispatcher termina numa mensagem de erro da API (isApiErrorMessage) nesse instante
+apierr() {
+  local err="$1" quando="$2"
+  local d="$H/.claude/projects/-workspace--worktrees-x-repo-swarm-test" ts
+  ts="$(date -u -d "@$quando" +%FT%T.000Z)"; mkdir -p "$d"; echo "agent=claude" >> "$STATE/meta"
+  { echo '{"type":"user","message":{"role":"user","content":"x"}}'
+    jq -nc --arg e "$err" --arg t "$ts" '{type: "assistant", isApiErrorMessage: true, error: $e, timestamp: $t, message: {stop_reason: "stop_sequence", content: []}}'; } > "$d/s.jsonl"
+  return 0
+}
+CASE=apierr-retoma; dround "$CASE"; clock "$T0"; apierr server_error $((T0 - 200))
+echo : > "$FAKE/on-sleep-1"
+OUTE_WATCH_CLOCK="$FAKE/clock" wd
+check "978 erro da API: o dispatcher é acordado para retomar" grep -qF "[dispatcher] o turno do dispatcher parou por erro da API (server_error)" "$FAKE/typed.log"
+check "978 erro da API: uma retomada só por erro"         [ "$(grep -c '\[dispatcher\]' "$STATE/log")" -eq 1 ]
+
+CASE=apierr-cedo; dround "$CASE"; clock "$T0"; apierr server_error $((T0 - 30))
+OUTE_WATCH_CLOCK="$FAKE/clock" wd
+check "978 erro da API há 30 s: ainda não retoma"        bash -c '! grep -qF "[dispatcher]" "$1"' _ "$STATE/log"
+
+CASE=apierr-max; dround "$CASE"; clock "$T0"; apierr overloaded_error $((T0 - 200))
+printf 'apin\t3\n' > "$STATE/watch.state"
+OUTE_WATCH_CLOCK="$FAKE/clock" wd
+check "978 erro da API: depois de 3 retomadas, só aviso no log" bash -c '! grep -qF "[dispatcher]" "$1" && grep -qF "[aviso] dispatcher parou por erro da API (overloaded_error) 3 vezes seguidas" "$1"' _ "$STATE/log"
+
+CASE=apierr-login; dround "$CASE"; clock "$T0"; apierr authentication_failed $((T0 - 200))
+echo "07:00 [pr] PR #12 aberto (issue #7)" > "$STATE/watch.queue"
+OUTE_WATCH_CLOCK="$FAKE/clock" wd
+check "978 sem login: aviso no log, com o /login"         grep -qF "[aviso] dispatcher sem login do Claude (authentication_failed" "$STATE/log"
+check "978 sem login: nada digitado no dispatcher"        [ "$(texts)" -eq 0 ]
+check "978 sem login: a entrega fica retida"              grep -qF "entrega adiada: dispatcher sem login do Claude (authentication_failed)" "$STATE/log"
+
+# ---------------------------------------------------------------- #979: rodada zumbi e o pane do dispatcher reusado
+# nova_no_pane: outra rodada aberta, mais nova, no mesmo pane do dispatcher (w1:p0)
+nova_no_pane() {
+  mkdir -p "$H/.oute/swarm/swarm-nova"
+  printf 'repo=%s\nmax=3\nlabel=\nstarted=2026-02-01T00:00:00Z\ndispatcher_pane=w1:p0\n' "$REPO" > "$H/.oute/swarm/swarm-nova/meta"
+  return 0
+}
+CASE=pane-zumbi; dround "$CASE"; nova_no_pane; echo 7-foo > "$STATE/closed"
+echo "07:00 [aviso] gh falhou nesta passada" > "$STATE/watch.queue"
+wd
+check "979 pane de outra rodada, sem sessão: a rodada fecha"  grep -qF "rodada fechada (o pane do dispatcher passou para a rodada swarm-nova" "$STATE/log"
+check "979 pane de outra rodada: nada digitado no pane"      [ "$(texts)" -eq 0 ]
+
+CASE=pane-sessao; dround "$CASE"; nova_no_pane
+echo "07:00 [pr] PR #12 aberto (issue #7)" > "$STATE/watch.queue"
+wd
+check "979 pane de outra rodada, com sessão: não digita"     [ "$(texts)" -eq 0 ]
+check "979 pane de outra rodada, com sessão: adia com motivo" grep -qF "entrega adiada: o pane do dispatcher agora é da rodada swarm-nova" "$STATE/log"
+check "979 pane de outra rodada, com sessão: não fecha"     bash -c '! grep -qF "rodada fechada (o pane" "$1"' _ "$STATE/log"
+
+CASE=abre-no-pane; dround "$CASE"; echo 7-foo > "$STATE/closed"
+opn --max 2
+check "979 abrir no pane: a rodada antiga sem sessão fecha" bash -c '[ -f "$1/fechada" ] && grep -qF "rodada fechada (o pane w1:p0 do dispatcher passou para a rodada" "$1/log"' _ "$STATE"
+check "979 abrir no pane: aviso na abertura"              grep -qF "rodada swarm-test fechada: sem sessão aberta" <<<"$ERR"
+CASE=abre-no-pane-sessao; dround "$CASE"
+opn --max 2
+check "979 abrir no pane, com sessão: a antiga fica aberta" [ ! -f "$STATE/fechada" ]
+check "979 abrir no pane, com sessão: aviso"               grep -qF "a rodada swarm-test tem sessão aberta e usava este pane (w1:p0)" <<<"$ERR"
+
+CASE=close-sem-sessao; dround "$CASE"; rm -f "${STATE:?}/spawned"
+sw close --all --yes
+check "979 close --all em rodada sem sessão: código 0"     [ "$RC" -eq 0 ]
+check "979 close --all em rodada sem sessão: fecha a rodada" bash -c '[ -f "$1/fechada" ] && grep -qE "^[^ ]+ rodada fechada$" "$1/log"' _ "$STATE"
+
 guarda_check
 guarda_stop
 check_end

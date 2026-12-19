@@ -177,6 +177,34 @@ check "gh lixo: aviso"                                   logged "[aviso] gh falh
 check "gh lixo: nova leitura"                            [ "$(reads "$A")" -eq 2 ]
 check "gh lixo: a falha sai na passada seguinte"         [ "$(ci_events)" == "$OLDFAIL" ]
 
+# #980: falha do gh numa passada só não vira aviso (some em ~18 s); três passadas seguidas viram, só no log (o tray avisa)
+CASE=gh-uma; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN "$RUN"
+cat > "$FAKE/on-sleep-1" <<SH
+fake-pr $B OPEN '$RUN'
+echo '{"errors":[{"message":"x"}]}' > "\$FAKE/checks-$A.json"
+SH
+cat > "$FAKE/on-sleep-2" <<SH
+fake-checks $A checks=FAILURE
+SH
+OUTE_WATCH_FAIL_PASSES=3 watch
+check "980 gh falhou uma passada: sem aviso"              bash -c '! grep -qF "gh falhou" "$1"' _ "$STATE/log"
+check "980 gh falhou uma passada: a falha do CI sai igual" [ "$(ci_events)" == "$OLDFAIL" ]
+CASE=gh-tres; round "$CASE"
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN "$RUN"
+cat > "$FAKE/on-sleep-1" <<SH
+fake-pr $B OPEN '$RUN'
+echo '{"errors":[{"message":"x"}]}' > "\$FAKE/checks-$A.json"
+SH
+echo : > "$FAKE/on-sleep-2"; echo : > "$FAKE/on-sleep-3"
+cat > "$FAKE/on-sleep-4" <<SH
+fake-checks $A checks=FAILURE
+SH
+OUTE_WATCH_FAIL_PASSES=3 watch
+check "980 gh falhou 3 passadas: um aviso"                [ "$(grep -cF '[aviso] gh falhou nesta passada' "$STATE/log")" -eq 1 ]
+check "980 gh falhou 3 passadas: aviso só no log"        bash -c '! grep -qF "gh falhou" "$1" 2>/dev/null' _ "$STATE/watch.queue"
+check "980 gh de volta: aviso de volta"                   logged "[aviso] gh respondendo de novo"
+
 # 7k. PR fechado ou mergeado: o head antigo é lido uma vez (a falha concluída sai) e sai da observação mesmo com check rodando
 CASE=mergeado; round "$CASE"
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN "$RUN"
@@ -756,20 +784,27 @@ check "974 religar: o watch da triagem roda e termina"     logged "[rodada] swar
 
 # #975: rodada aberta sem sessão aberta e sem log novo há mais de 3 dias é fechada pelo religar, sem watch
 CASE=religarvelha; round "$CASE"; echo "7-foo" > "$STATE/closed"
-echo "2026-01-01T00:00:01Z abertura swarm-test" > "$STATE/log"; touch -d '4 days ago' "$STATE/log"
+echo "$(date -u -d '4 days ago' +%FT%TZ) abertura swarm-test" > "$STATE/log"
 rel_religar
 check "975 religar: rodada parada há 4 dias é fechada"     [ "$OUT" == "rodada fechada, parada há 4 dias sem sessão aberta: swarm-test" -a -f "$STATE/fechada" ]
 check "975 religar: linha rodada fechada no log"           grep -qE '^[^ ]+ rodada fechada \(religar: sem sessão aberta e parada há 4 dias' "$STATE/log"
 check "975 religar: rodada fechada não ganha watch"        [ ! -e "$STATE/watch.out" ]
 
+# #979: as linhas do próprio watch (o `[aviso] gh falhou` de horas em horas) não contam como atividade da rodada
+CASE=religarzumbi; round "$CASE"; echo "7-foo" > "$STATE/closed"
+{ echo "$(date -u -d '5 days ago' +%FT%TZ) rodada encerrada: opção 1"
+  echo "$(date -u -d '2 hours ago' +%FT%TZ) watch [aviso] gh falhou nesta passada; mantendo o último estado conhecido"; } > "$STATE/log"
+rel_religar
+check "979 religar: só linha do watch recente, rodada fecha" [ "$OUT" == "rodada fechada, parada há 5 dias sem sessão aberta: swarm-test" -a -f "$STATE/fechada" ]
+
 CASE=religarrecente; round "$CASE"; echo "7-foo" > "$STATE/closed"
-echo "2026-01-01T00:00:01Z abertura swarm-test" > "$STATE/log"; touch -d '1 day ago' "$STATE/log"
+echo "$(date -u -d '1 day ago' +%FT%TZ) abertura swarm-test" > "$STATE/log"
 rel_religar
 check "975 religar: parada há 1 dia continua aberta"       [ "$OUT" == "watch religado, sem entrega (rodada sem dispatcher_pane): swarm-test" -a ! -f "$STATE/fechada" ]
 for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
 
 CASE=religarvelhaaberta; round "$CASE"
-echo "2026-01-01T00:00:01Z abertura swarm-test" > "$STATE/log"; touch -d '9 days ago' "$STATE/log"
+echo "$(date -u -d '9 days ago' +%FT%TZ) abertura swarm-test" > "$STATE/log"
 rel_religar
 check "975 religar: velha com sessão aberta não fecha"     [ "$OUT" == "watch religado, sem entrega (rodada sem dispatcher_pane): swarm-test" -a ! -f "$STATE/fechada" ]
 for _ in $(seq 1 100); do grep -qF 'watch encerrado' "$STATE/log" 2>/dev/null && break; /bin/sleep 0.1; done
@@ -822,6 +857,15 @@ check "939 sem PR: uma cobrança só, à aba da sessão"     bash -c '[ "$(wc -l
 check "939 sem PR: a mensagem manda abrir o PR ou BLOQUEADO" bash -c 'grep -qF "parada sem PR há 11 min" <<<"$1" && grep -qF "PRONTO #7" <<<"$1" && grep -qF "BLOQUEADO #7" <<<"$1"' _ "$(tells)"
 check "939 sem PR: a mensagem cabe no limite do tell (700)" [ "$(tells | cut -f2 | wc -c)" -le 700 ]
 check "939 sem PR: evento [cobranca] no log"             [ "$(cob_events)" == "[cobranca] #7 foo: parada sem PR há 11 min; tell de retomada enviado" ]
+
+# #980: a pendência que não muda repete em intervalos que dobram (10, 20, 40 min…), não a cada 10 min para sempre
+CASE=n-recuo; round "$CASE"
+clock "$T0"
+hook 1 $((T0 + 60)) "$TABS_DONE"; hook 2 $((T0 + 300)); hook 3 $((T0 + 900)); hook 4 $((T0 + 1500)); hook 5 $((T0 + 2100))
+hook 6 $((T0 + 3000)); hook 7 $((T0 + 4500))
+echo : > "$FAKE/on-sleep-8"
+nwatch
+check "980 recuo: 4 linhas em 75 min (aos 4, 14, 34 e 74 min)" [ "$(pend_events | sed -E 's/.*há ([0-9]+) min.*/\1/' | tr '\n' ' ')" == "4 14 34 74 " ]
 
 # 949: padrões agressivos. Sessão done sem PR: pendência e cobrança aos 4 min (prazo de 3 min), repetição 10 min depois
 CASE=n-949; round "$CASE"
