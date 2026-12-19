@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.27] - 2026-12-19
+
+### Added
+- **`oute-swarm premerge` recusa PR de tela sem capturas (código 9)** (#986). Em repo com `docs/design/capturas/` na base, um PR que muda `web/` (fora de teste) só passa com arquivo em `docs/design/capturas/pr-<n>/` ou com a linha `Sem mudança de tela: <motivo>` no corpo. O `merge.md` lista o código e o `swarm-worker.md` avisa o worker. **Precisa de release** (o `docker/oute-swarm` e os prompts vão na imagem).
+
+### Changed
+- **Fechamento: issue com `## Falta` de build fica aberta** (#984). O dispatcher atualiza o corpo da issue original (entregue e o que falta, com critério) em vez de abrir issue nova e fechar a original, como pedia a #969. Segue a regra do parque em `oute-infra-ops/docs/agents/operations.md`. **Precisa de release** (o `docker/swarm/fechamento.md` vai na imagem).
+
 ## [0.8.26] - 2026-12-19
 
 ### Changed

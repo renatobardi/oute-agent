@@ -1,2 +1,0 @@
-### Added
-- **`oute-swarm premerge` recusa PR de tela sem capturas (código 9)** (#986). Em repo com `docs/design/capturas/` na base, um PR que muda `web/` (fora de teste) só passa com arquivo em `docs/design/capturas/pr-<n>/` ou com a linha `Sem mudança de tela: <motivo>` no corpo. O `merge.md` lista o código e o `swarm-worker.md` avisa o worker. **Precisa de release** (o `docker/oute-swarm` e os prompts vão na imagem).
