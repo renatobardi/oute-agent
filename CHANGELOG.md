@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versioname
 
 ## [Unreleased]
 
+## [0.8.26] - 2026-12-19
+
+### Changed
+- **Menos ruído do watch** (#980). A `[pendencia]` que não muda repete em intervalos que dobram (10, 20, 40 min…, até 4 h, `OUTE_WATCH_PEND_MAX_S`), e não mais a cada 10 min; na swarm-1215-2251, a #117 esperando um detalhe do Bardi deu ~100 linhas em 20 h, 51 delas digitadas no dispatcher. A falha do `gh` (ou do `herdr`) só vira `[aviso]` depois de 3 passadas seguidas (`OUTE_WATCH_FAIL_PASSES`), e o aviso fica só no log (chega ao tray), sem acordar o dispatcher. **Precisa de release** (o `oute-swarm` vai na imagem).
+- **Achados que não seguraram o merge viram uma issue sem pergunta** (#981). O fechamento aceita uma issue com os achados da auditoria que não seguraram o merge e põe no resumo a issue aberta pela rodada, sem a pergunta "manter ou fechar" (Odd_Writer e Glad_Panda perguntaram das #120 e #127). **Precisa de release** (o `docker/swarm/fechamento.md` vai na imagem).
+
+### Fixed
+- **Turno do dispatcher que cai por erro da API não para a rodada** (#978). O `watch --deliver` lê o fim do transcript do dispatcher Claude: num erro como `server_error` ou `overloaded`, passados 2 min (`OUTE_WATCH_APIERR_S`), manda um `[dispatcher]` que o acorda para retomar, até 3 vezes seguidas (`OUTE_WATCH_APIERR_MAX`); sem login (`authentication_failed`), grava um `[aviso]` no log (chega ao tray) e segura a fila até o `/login`. Na swarm-1215-0801 do oute-draw, um `Connection lost` no meio da triagem deixou a rodada 13h50 parada; na swarm-1215-2251, o login vencido ficou 7 h sem ninguém ver. **Precisa de release** (o `oute-swarm` vai na imagem).
+- **Rodada zumbi não fala mais com o dispatcher de outra** (#979). A rodada nova aberta num pane de dispatcher fecha as rodadas antigas daquele pane sem sessão aberta (com sessão, só avisa); o watch não digita nem recomeça o contexto num pane que já é de uma rodada mais nova, e fecha a sua quando não tem sessão aberta; o `close --all` fecha também a rodada sem sessão (antes: `nenhuma aba registrada`); e o `religar` mede a idade da rodada pela última linha do log que não é do watch. Na semana de 15/12, o watch esquecido da swarm-1214-2002 digitou 12 avisos no dispatcher da swarm-1215-2251 (mesmo pane), e o `[aviso] gh falhou` de horas em horas impedia o fechamento da #975. **Precisa de release** (o `oute-swarm` vai na imagem).
+
 ## [0.8.25] - 2026-12-15
 
 ### Changed

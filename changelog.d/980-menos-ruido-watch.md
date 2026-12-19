@@ -1,2 +1,0 @@
-### Changed
-- **Menos ruído do watch** (#980). A `[pendencia]` que não muda repete em intervalos que dobram (10, 20, 40 min…, até 4 h, `OUTE_WATCH_PEND_MAX_S`), e não mais a cada 10 min; na swarm-1215-2251, a #117 esperando um detalhe do Bardi deu ~100 linhas em 20 h, 51 delas digitadas no dispatcher. A falha do `gh` (ou do `herdr`) só vira `[aviso]` depois de 3 passadas seguidas (`OUTE_WATCH_FAIL_PASSES`), e o aviso fica só no log (chega ao tray), sem acordar o dispatcher. **Precisa de release** (o `oute-swarm` vai na imagem).
