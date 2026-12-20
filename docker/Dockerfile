@@ -64,9 +64,9 @@ RUN --mount=type=cache,target=/root/.npm \
 #   partir desta cópia (`claude install`).
 # - CODEX_INSTALLER_SHA256: `digest` do asset install.sh da release rust-v<versão> do openai/codex. O oute-agents-install
 #   baixa esse instalador e confere antes de rodar.
-ARG CLAUDE_CODE_VERSION=2.1.332
-ARG CLAUDE_CODE_SHA256_ARM64=50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59dade5d893acc0
-ARG CLAUDE_CODE_SHA256_AMD64=a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026
+ARG CLAUDE_CODE_VERSION=2.1.352
+ARG CLAUDE_CODE_SHA256_ARM64=c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588
+ARG CLAUDE_CODE_SHA256_AMD64=8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa
 ARG CODEX_VERSION=0.177.4
 ARG CODEX_INSTALLER_SHA256=a1b306ce2341477eb7d1394055936020e2e1e2889ef02381b2265b57b37b991d
 # pi (#919): só uso manual, só a cópia da imagem (o shim não usa um pi do home); versão fixa, sem instalador no home.
@@ -147,9 +147,9 @@ RUN case "$TARGETARCH" in \
     && tar -xzf /tmp/gh.tar.gz -C /tmp && install -m 0755 "/tmp/${d}/bin/gh" /usr/local/bin/gh \
     && rm -rf /tmp/gh.tar.gz "/tmp/${d:?}"
 # aws cli v2 (o zip versionado; a AWS não publica sha256, o pin é o sha256 calculado sobre ele)
-ARG AWS_CLI_VERSION=2.43.7
-ARG AWS_CLI_SHA256_ARM64=823285d1dfb9ed0f1df8a5ac28591a58d574fbf4680df53d74452e9a44937557
-ARG AWS_CLI_SHA256_AMD64=392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7
+ARG AWS_CLI_VERSION=2.44.5
+ARG AWS_CLI_SHA256_ARM64=6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b
+ARG AWS_CLI_SHA256_AMD64=3a82acac31f98f4d89e09ac9d2ced10ec21a1092608d433f5b4949bac2688aa5
 RUN case "$TARGETARCH" in \
       arm64) arch=aarch64; sum="$AWS_CLI_SHA256_ARM64" ;; \
       amd64) arch=x86_64; sum="$AWS_CLI_SHA256_AMD64" ;; \
