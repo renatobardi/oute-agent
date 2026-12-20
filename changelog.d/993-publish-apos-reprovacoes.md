@@ -1,0 +1,2 @@
+### Fixed
+- **`oute-swarm step publish` depois de 2 reprovações** (#993). Com a etapa já reprovada 2 vezes, o `step publish` publica a revisão mais recente como `reprovado` mesmo sem veredito para o texto novo (antes recusava com "sem veredito do revisor"). A mensagem do `step review` e o passo 4 de `docker/swarm/pagina.md` dizem o mesmo. **Precisa de release** (o `oute-swarm` e os prompts vão na imagem).

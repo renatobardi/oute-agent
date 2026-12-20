@@ -2418,7 +2418,7 @@ cmd_step_review() {
     esac
   fi
   n="$(step_rejects)"
-  (( n < STEP_REJECTS )) || die "a etapa já teve $n reprovações: não revise de novo; publique com step publish (sai como reprovado)"
+  (( n < STEP_REJECTS )) || die "a etapa já teve $n reprovações: não revise de novo; publique a revisão mais recente com step publish (sai como reprovado, sem veredito novo)"
   # fontes: arquivos do dispatcher, só como dado, copiados uma vez; passam pela mesma checagem do texto; o total tem teto
   files=0
   for src in ${srcs[@]+"${srcs[@]}"}; do
@@ -2513,10 +2513,15 @@ cmd_step_publish() {
   sha="$(step_sha "$S_FILE")"
   last="$(awk -v k="$kind" -v c="$key" '$2 == "etapa" && $3 == k && $4 == c && $5 + 0 > m {m = $5 + 0} END {print m + 0}' "$S_STATE/log" 2>/dev/null || echo 0)"
   (( last < rev )) || die "a revisão r$rev da etapa já foi publicada (última: r$last); escreva r$((last + 1))"
-  vf="$(step_verdict_file "$rev")"
-  [[ -f "$vf" ]] && [[ "$(jq -r '.sha256 // empty' "$vf" 2>/dev/null || true)" == "$sha" ]] \
-    || die "sem veredito do revisor para o sha256 deste texto; rode: oute-swarm step review $kind${S_KEY:+ --pr $S_KEY} --writer <seu modelo>"
-  v="$(jq -r '.verdict // empty' "$vf")"; writer="$(jq -r '.writer // empty' "$vf")"; reviewer="$(jq -r '.reviewer // empty' "$vf")"
+  vf="$(step_verdict_file "$rev")"; v=""; writer=""; reviewer=""
+  if [[ -f "$vf" ]] && [[ "$(jq -r '.sha256 // empty' "$vf" 2>/dev/null || true)" == "$sha" ]]; then
+    v="$(jq -r '.verdict // empty' "$vf")"; writer="$(jq -r '.writer // empty' "$vf")"; reviewer="$(jq -r '.reviewer // empty' "$vf")"
+  elif (( $(step_rejects) >= STEP_REJECTS )); then
+    # #993: depois das reprovações o `step review` recusa a revisão seguinte; sem veredito novo, o texto mais recente sai reprovado
+    v=reprovado
+  else
+    die "sem veredito do revisor para o sha256 deste texto; rode: oute-swarm step review $kind${S_KEY:+ --pr $S_KEY} --writer <seu modelo>"
+  fi
   case "$v" in
     aprovado)
       [[ -n "$reviewer" && "$reviewer" != "$writer" ]] || die "veredito sem revisor diferente do autor: não vale"
