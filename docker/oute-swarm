@@ -2776,9 +2776,10 @@ cmd_premerge() {
 
 # pr-comment <pr> --body-file <arquivo> (#829): confere as referências do texto (oute-refcheck) e só então comenta o PR.
 # Quebrada ou nao-abre (saída 1 do refcheck) não comenta; uso ou arquivo ilegível também não. Só não conferidas (saída 3,
-# gh fora do ar) comenta, com o aviso em stderr. Imprime a URL do comentário.
+# gh fora do ar) comenta, com o aviso em stderr. Imprime a URL do comentário. Antes do refcheck, `git fetch origin <base do PR>`
+# (#906): clone desatualizado marcava o SHA do squash como `commit não existe`; só leitura, e falha do fetch só avisa.
 cmd_pr_comment() {
-  local pr="" file="" rc=0 url=""
+  local pr="" file="" rc=0 url="" base=""
   while [[ $# -gt 0 ]]; do
     local a="$1" v="${2:-}"
     case "$a" in
@@ -2789,6 +2790,10 @@ cmd_pr_comment() {
   done
   [[ "$pr" =~ ^[0-9]+$ && -n "$file" ]] || die 'uso: oute-swarm pr-comment <pr> --body-file <arquivo>'
   [[ -r "$file" ]] || die "arquivo ilegível: $file"
+  base="$(gh pr view "$pr" --json baseRefName --jq .baseRefName 2>/dev/null || true)"
+  if [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+    git fetch -q origin "$base" >&2 || echo "oute-swarm: git fetch origin $base falhou: o refcheck segue com o clone como está" >&2
+  fi
   oute-refcheck "$file" >&2 || rc=$?   # a saída do refcheck vai ao stderr: o stdout é só a URL (#829, auditoria)
   case "$rc" in
     0) ;;

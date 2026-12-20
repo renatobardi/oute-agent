@@ -17,24 +17,7 @@ rcv_stop   # sem receptor neste arquivo: porta fechada, nenhum evento alcança o
 ln -s "$ROOT/docker/oute-refcheck" "$BIN/oute-refcheck"
 export OUTE_REFCHECK_REPO=o/r
 
-# gh falso do tema, no lugar do de swarm.sh: `api` (o oute-refcheck, GET) responde às issues de $FAKE/issues; `pr
-# comment <n> --body-file <f>` anota e guarda o corpo em $FAKE/comentado-<n>.md. $FAKE/gh.down = gh fora do ar;
-# $FAKE/gh.comment-fail = o comentário é recusado. (gh.down só derruba a leitura, `api`: o comentário segue.)
-cat > "$BIN/gh" <<'SH'
-#!/usr/bin/env bash
-echo "$*" >> "$FAKE/gh.log"
-case "$1" in
-  api) [[ ! -e "$FAKE/gh.down" ]] || { echo "gh: HTTP 503" >&2; exit 1; }
-       n="${2##*/}"; grep -qx "$n" "$FAKE/issues" 2>/dev/null || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
-       echo "$n" ;;
-  pr) [[ "${2:-}" == comment ]] || { echo "gh falso: sem suporte a '$*'" >&2; exit 1; }
-      [[ ! -e "$FAKE/gh.comment-fail" ]] || { echo "gh falso: comentário recusado" >&2; exit 1; }
-      cp "$5" "$FAKE/comentado-$3.md"
-      echo "https://github.com/o/r/pull/$3#issuecomment-4242" ;;
-  *) echo "gh falso: sem suporte a '$*'" >&2; exit 1 ;;
-esac
-SH
-chmod +x "$BIN/gh"
+. "$ROOT/tests/lib/swarm-pr-comment.sh"
 
 TEXTO_OK='Ver #5.'
 URL_OK='https://github.com/o/r/pull/12#issuecomment-4242'
