@@ -153,4 +153,33 @@ check "check.sh: sem vaga no prazo, o teste roda e conta os casos" bash -c 'grep
 check "check.sh: e avisa em stderr que rodou sem vaga"     grep -qF "soltou em 0s; o teste roda sem vaga" "$TMP/err"
 check "tests/*.test.sh: todos carregam o check.sh (e pegam a vaga)" bash -c '[ -z "$(grep -L "tests/lib/check.sh" "$1"/tests/*.test.sh)" ]' _ "$ROOT"
 
+# ---------------------------------------------------------------- 8. quem segura a vaga (#999): aviso com pid e comando
+D="$TMP/quem"
+holder h "$D" 1 30; PH="$HPID"
+check "quem: o holder pegou a única vaga"                  got h
+OUTE_TEST_SLOT_WARN=1 sl "$D" 1 3 "$TAKE"
+check "quem: depois do prazo do aviso, o pid de quem segura" grep -qF "# slot: vaga 1 ($D/1.lock) segurada pelo pid $PH: " <<<"$ERR"
+check "quem: e o comando de quem segura"                   grep -qF "slot_take; echo" <<<"$ERR"
+check "quem: sem a vaga no fim, devolve 1 como antes"      test "$OUT" = "rc=1 slot=0"
+OUTE_TEST_SLOT_WARN=100 sl "$D" 1 2 "$TAKE"
+check "quem: antes do prazo do aviso, ninguém é apontado"  bash -c '! grep -q "segurada pelo" <<<"$1"' _ "$ERR"
+kill -9 "$PH"
+
+# ---------------------------------------------------------------- 9. o receptor OTLP não segura a vaga nem sobra órfão (#999)
+D="$TMP/receptor"; RD="$TMP/rcvdir"
+mkfifo "$TMP/r.fifo"
+env -u OUTE_TEST_SLOT -u CI -u GITHUB_ACTIONS OUTE_TEST_SLOT_DIR="$D" OUTE_TEST_SLOTS=1 OUTE_TEST_SLOT_WAIT=0 \
+  bash -c '. "$1"; slot_take; python3 "$2" "$3" & echo $! > "$4"; read -r _ < "$5"' _ "$SLOT" "$ROOT/tests/lib/otlp-receiver.py" "$RD" "$TMP/r.pid" "$TMP/r.fifo" \
+  2>/dev/null &
+PR_HOLD=$!; PIDS+=("$PR_HOLD"); disown "$PR_HOLD"
+for _i in $(seq 1 100); do [[ -s "$RD/port" ]] && break; sleep 0.1; done
+RP="$(cat "$TMP/r.pid" 2>/dev/null)"; PIDS+=("$RP")
+check "receptor: subiu"                                    test -s "$RD/port"
+check "receptor: nenhum descritor da vaga no receptor"     bash -c '! ls -l /proc/$1/fd 2>/dev/null | grep -qF "$2"' _ "$RP" "$D/1.lock"
+kill -9 "$PR_HOLD"
+sl "$D" 1 0 "$TAKE"
+check "receptor: com o teste morto e o receptor vivo, a vaga está livre" test "$OUT" = "rc=0 slot=1"
+for _i in $(seq 1 50); do kill -0 "$RP" 2>/dev/null || break; sleep 0.1; done
+check "receptor: sem o pai, o receptor encerra sozinho"    bash -c '! kill -0 "$1" 2>/dev/null' _ "$RP"
+
 check_end
