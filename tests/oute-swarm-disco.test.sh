@@ -28,7 +28,7 @@ CASE=disco-igual; round "$CASE"
 OUTE_SWARM_DISK_FREE_MB=1000 MAX=20 sw spawn 21-igual "instrução"
 check "livre igual ao limite: sem aviso de disco, sessão aberta" bash -c '[ "$1" -eq 0 ] && ! grep -qF "MB livres" <<<"$2" && grep -q "^21-igual " "$3"' _ "$RC" "$ERR" "$STATE/spawned"
 check "livre igual ao limite: sem linha [disco]"           bash -c '! grep -qF "[disco]" "$1"' _ "$STATE/log"
-CASE=disco-padrao; round "$CASE"; rm -f "$CFG"
+CASE=disco-padrao; round "$CASE"; rm -f "${CFG:?}"
 OUTE_SWARM_DISK_FREE_MB=2047 MAX=20 sw spawn 22-padrao "instrução"
 check "sem o campo (ou o arquivo): limite 2048"            grep -qF 'abaixo de 2048 MB' <<<"$ERR"
 printf 'disk_min_free_mb = 1000\ntmp_max_age_h = 2\n' > "$CFG"
@@ -42,7 +42,7 @@ check "config/swarm.toml do repo: disk_min_free_mb e tmp_max_age_h" bash -c 'gre
 
 # ---------------------------------------------------------------- limpeza do /tmp no close --all --yes
 T="$TMP/tmpdir"; mkdir -p "$T"; export OUTE_SWARM_TMP="$T"
-velha() { mkdir -p "$T/$1/.cache"; touch "$T/$1/.cache/x"; touch -d '5 hours ago' "$T/$1"; return 0; }
+velha() { local nome="$1"; mkdir -p "$T/$nome/.cache"; touch "$T/$nome/.cache/x"; touch -d "5 hours ago" "$T/$nome"; return 0; }
 velha tmp.velha1; velha tmp.velha2; velha outra-velha
 mkdir -p "$T/tmp.nova"; mkdir -p "$T/tmp.limite"; touch -d '110 minutes ago' "$T/tmp.limite"
 : > "$T/tmp.arquivo"; touch -d '5 hours ago' "$T/tmp.arquivo"
