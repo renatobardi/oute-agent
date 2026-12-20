@@ -199,7 +199,7 @@ check "fechamento: CUIDADO com o que não se desfaz (#507)" grep -qF -- 'CUIDADO
 check "fechamento: fontes do GitHub mais o relatório e os trechos citados, para o revisor (#507, #587)" grep -qF -- 'só o que veio do GitHub (ex.: `gh pr view` de cada PR' "$D"
 check "fechamento: step review com o modelo do autor, em segundo plano (#507)" grep -qF '`oute-swarm step review fechamento --writer <o id do seu modelo> --fontes <arquivo>`' "$D"
 check "fechamento: códigos 0, 4 e 3 do review (#507)" grep -qF -- '4 = reprovado (o comando lista os achados)' "$D"
-check "fechamento: 2 reprovações e depois publica (#507)" grep -qF -- 'depois da 2ª reprovação, passo 5.' "$D"
+check "fechamento: 2 reprovações e depois publica (#507)" grep -qF -- 'depois da 2ª reprovação não revise: passo 5 com a revisão mais recente' "$D"
 check "fechamento: publish marca aprovado só com veredito do mesmo sha256 (#507)" grep -qF -- 'Só sai `aprovado` com veredito para o mesmo sha256 do texto' "$D"
 check "fechamento: reprovado ou sem-revisor deixa o texto fechado (#507)" grep -qF -- 'a página deixa o texto fechado até o Bardi abrir' "$D"
 check "fechamento: na aba só decisão, opções e link (#507)" grep -qF '**Na aba, só isto:** a linha de decisão, as opções numeradas e o link `https://agent-studio.oute.pro/rodada?id='"$(nova)"'`' "$D"
