@@ -1,0 +1,2 @@
+### Changed
+- **Dispatcher: o arquivo de fontes da página leva o corpo inteiro da issue citada** (#916). O passo 1 de `docker/swarm/pagina.md` manda pôr a saída do `gh issue view` da issue citada, sem recorte, em vez de só um trecho (na rodada swarm-1213-0201, faltou a 2ª dependência da issue). Para caber no teto, sai do mesmo arquivo a nota "(sai `reprovado`, sem veredito novo)" do passo 4 (o passo 5 já diz) e a frase "Recusa por segredo: corrija e repita" do passo 1 (o passo 5 já diz). **Precisa de release** (`docker/swarm/pagina.md` vai na imagem).
