@@ -16,7 +16,9 @@
 #   ambiente limpo, com outro HOME), OUTE_TEST_SLOT_WAIT (prazo de espera em segundos, padrão 900) e
 #   OUTE_TEST_SLOT=0 (desliga).
 # Limite conhecido: processo filho herda o descritor. Um servidor de teste que sobra órfão segura a vaga até morrer;
-#   o arquivo da vaga traz o PID e o nome de quem a pegou.
+#   o arquivo da vaga traz o PID e o nome de quem a pegou. O receptor OTLP de teste não herda mais (#999). Depois de
+#   OUTE_TEST_SLOT_WARN segundos de espera (padrão 60), o aviso lista, por vaga, o pid e o comando de quem a segura
+#   (o que tem o arquivo da vaga aberto, lido de /proc; sem /proc, o PID e o nome gravados no arquivo).
 slot_count() {
   local n="${OUTE_TEST_SLOTS:-}"
   [[ "$n" =~ ^[1-9][0-9]*$ ]] || n="$(nproc 2>/dev/null || true)"
@@ -37,6 +39,23 @@ _slot_try() {
   exec {fd}>&-
   return 1
 }
+# _slot_holders <pasta> <vagas>: uma linha em stderr por vaga: quem a segura (pid e comando)
+_slot_holders() {
+  local dir="$1" n="$2" i file link pid cmd found
+  for ((i = 1; i <= n; i++)); do
+    file="$dir/$i.lock"; found=""
+    for link in /proc/[0-9]*/fd/*; do
+      [[ "$(readlink "$link" 2>/dev/null)" == "$file" ]] || continue
+      pid="${link#/proc/}"; pid="${pid%%/*}"
+      [[ "$pid" != "$$" ]] || continue
+      cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+      echo "# slot: vaga $i ($file) segurada pelo pid $pid: ${cmd:-?}" >&2
+      found=1
+    done
+    [[ -n "$found" ]] || echo "# slot: vaga $i ($file) gravada por: $(cat "$file" 2>/dev/null || true)" >&2
+  done
+  return 0
+}
 _slot_off() {
   local why="$1"
   echo "# slot: $why; o teste roda sem vaga" >&2
@@ -44,11 +63,12 @@ _slot_off() {
   return 1
 }
 slot_take() {
-  local dir="${OUTE_TEST_SLOT_DIR:-/tmp/oute-test-slots}" wait_s="${OUTE_TEST_SLOT_WAIT:-900}" n i round=0 start="$SECONDS"
+  local dir="${OUTE_TEST_SLOT_DIR:-/tmp/oute-test-slots}" wait_s="${OUTE_TEST_SLOT_WAIT:-900}" n i round=0 start="$SECONDS" warn_s="${OUTE_TEST_SLOT_WARN:-60}" warned=""
   [[ -z "${OUTE_TEST_SLOT:-}" ]] || return 0
   [[ -z "${CI:-}${GITHUB_ACTIONS:-}" ]] || return 0
   command -v flock >/dev/null 2>&1 || return 0
   [[ "$wait_s" =~ ^[0-9]+$ ]] || wait_s=900
+  [[ "$warn_s" =~ ^[0-9]+$ ]] || warn_s=60
   mkdir -p "$dir" 2>/dev/null || { _slot_off "não criei a pasta das vagas ($dir)"; return 1; }
   n="$(slot_count)"
   while :; do
@@ -57,6 +77,7 @@ slot_take() {
     done
     (( SECONDS - start < wait_s )) || break
     (( round > 0 )) || echo "# slot: as $n vagas de teste estão ocupadas ($dir); espero uma por até ${wait_s}s" >&2
+    if [[ -z "$warned" ]] && (( SECONDS - start >= warn_s )); then warned=1; _slot_holders "$dir" "$n"; fi
     # espera dentro do flock (1 s numa vaga por volta): acorda na hora em que ela solta, sem depender do `sleep`
     i=$(( round % n + 1 )); round=$((round + 1))
     if _slot_try "$dir/$i.lock" 1; then export OUTE_TEST_SLOT="$i"; return 0; fi
