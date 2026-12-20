@@ -1,0 +1,2 @@
+### Changed
+- **Pins atrasados da imagem atualizados** (#972). claude-code 2.1.332 → 2.1.352 e aws-cli 2.43.7 → 2.44.5 (com os sha256 novos por arquitetura no `docker/Dockerfile`), fastapi 0.168.0 → 0.168.3 e uvicorn 0.56.0 → 0.58.0 (`docker/agent-studio/requirements.in` e `requirements.txt` com hashes, gerado por `uv pip compile --universal --generate-hashes`). surrealdb e duckdb seguem adiados (#921, #920). **Precisa de release** (Dockerfile e dependências do agent-studio vão na imagem).
