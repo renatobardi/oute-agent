@@ -385,6 +385,8 @@ Guarde o `REPORT_URL` (e anote-o na conversa): é o único link válido do relat
 
 Não use `gh pr review --approve` nem `--request-changes`. Cada auditoria é um comentário novo, e comentários antigos não são editados nem apagados. A primeira linha é sempre o marcador fixo, que serve para contar as auditorias depois. Nunca cole segredo nem saída que contenha segredo; corte a saída dos gates ao trecho relevante.
 
+**Repo público (#947)** (`gh repo view --json isPrivate --jq .isPrivate`; sem resposta, é público): o comentário diz onde está a falha e o que corrigir, não como explorá-la. O detalhe vai à sessão autora por arquivo privado, fora do repo e do comentário.
+
 **Modelo do relatório.** Leia `relatorio.md` (nesta pasta, ao lado deste `SKILL.md`) ao escrever: ele traz a ordem do relatório (#482), o bloco "Decisão do Bardi", a forma curta (só com os cinco contadores em 0, trust gate livre e `merge como está`) e a forma completa, com todas as seções. A primeira linha é sempre o marcador fixo.
 
 ## 13. Parar
