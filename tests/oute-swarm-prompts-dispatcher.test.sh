@@ -156,8 +156,9 @@ check "triagem de rodada com --agent: oute-select com o agente" grep -qF "\`oute
 # 11k. Haiku reprovado 2x pelo mesmo motivo reabre em Sonnet (#417)
 opn --max 2
 D="$FAKE/oute-task.all"
-check "dispatcher: Haiku reprovado 2x pelo mesmo motivo reabre em Sonnet (#417)" grep -qF 'Sessão em Haiku reprovada 2× pelo mesmo motivo (#417)' "$D"
-check "dispatcher: reabre com --model claude-sonnet-5-5 sobre o branch do PR (#417)" bash -c 'grep -qF -- "--model claude-sonnet-5-5" "$1" && grep -qF "parte do branch do PR e empurra para o mesmo PR em fast-forward" "$1" && grep -qF "com nome novo de aba, com o modelo no fim (\`oute-swarm spawn <n>-<slug>-sonnet" "$1"' _ "$D"
+check "dispatcher: Haiku reprovado 2x pelo mesmo motivo reabre em Sonnet (#417)" grep -qF '2ª auditoria com o mesmo bloqueio da 1ª (#417, #965)' "$D"
+check "dispatcher: reabre com --model claude-sonnet-5-5 sobre o branch do PR (#417)" bash -c 'grep -qF -- "--model claude-sonnet-5-5" "$1" && grep -qF "parte do branch do PR e empurra para ele em fast-forward" "$1" && grep -qF "com nome novo de aba (\`oute-swarm spawn <n>-<slug>-sonnet" "$1"' _ "$D"
+check "dispatcher: em qualquer modelo, a 2ª auditoria igual manda tirar do PR a parte bloqueada, com issue (#965)" bash -c 'grep -qF "em qualquer modelo: \`tell\` à sessão para tirar do PR a parte bloqueada, com issue para ela" "$1"' _ "$D"
 check "dispatcher: literais da instrução só dos critérios aprovados (#418)" grep -qF 'só do bloco de critérios aprovados** da issue' "$D"
 check "dispatcher: ideias a avaliar e contexto não viram instrução (#418)" grep -qF -- 'literal que só aparece em "ideias a avaliar" ou contexto não se usa' "$D"
 # 11l. triagem diz o tamanho da rodada e avisa acima do teto prático ou com outra rodada aberta (#436)

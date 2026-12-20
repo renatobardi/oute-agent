@@ -1,0 +1,2 @@
+### Changed
+- **Dispatcher: 2ª auditoria com o mesmo bloqueio tira a parte do PR, em qualquer modelo** (#965). A regra #417 em `docker/swarm/casos.md` deixa de valer só para Haiku: se a 2ª auditoria repete o bloqueio da 1ª, o dispatcher manda tirar do PR a parte bloqueada, com issue para ela, em vez de pedir outro ajuste; o Haiku segue reabrindo em Sonnet. **Precisa de release** (`docker/swarm/casos.md` vai na imagem).
