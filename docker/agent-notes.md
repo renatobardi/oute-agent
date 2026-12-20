@@ -41,7 +41,6 @@ ai-memory tools (`memory_query`, `memory_recent`, `memory_write_page`, `memory_s
 - no file: `workspace = "default"`, `project` = main repo name (`basename` of `git rev-parse --path-format=absolute --git-common-dir`, no `/.git`);
 - outside a repo: ask the user before writing.
 - **First step, before loading (ToolSearch) or calling any memory tool: read `.ai-memory.toml` with the Read tool** and copy `workspace` and `project`. Never call with `default` without reading the file; with the file at the root, `default` and the folder name are wrong.
-Why: unscoped, the server uses the shared "active project", maybe another session's repo.
 Only with opt-in `OUTE_MEMORY_RUN=1` (off by default): the interactive worktree session runs under `ai-memory run`. Quota exhausted: exit claude, run `ai-memory run codex` in the same worktree; it gets the conversation context. The explicit `workspace`/`project` rule still applies.
 
 ## Git: one session = one worktree + one branch
@@ -63,7 +62,7 @@ One container, one user: `ps`/`pgrep` show other sessions' processes, and GitHub
 - **Only kill a process you opened**, by the PID or task id you kept. `pkill` and `killall` (and `pkill -f`) are refused in agent sessions: they kill by name and hit other sessions.
 - **"What is running":** list first what you opened (your task list), then separately what belongs to another session, with the owner when known. Never call "desta sessão" what came from `ps` or `pgrep`.
 - **Merge comment:** a standalone session that merges (PR outside a round, at the Bardi's request) comments on the PR before or with it: the session (worktree and id), "a pedido do Bardi" or the authorization used, the merged head. The dispatcher uses its own format (`docker/swarm.md`).
-- **Limits:** the merge lock and `pkill` block protect against mistakes, not against circumvention (`gh` API, `bash -c`, another binary). They do not apply to a merge the Bardi does on the website. The `pkill` hook also has a false positive: quoted text with `pkill` or `killall` right after `;`, `&&` or `|` (e.g. `git commit -m "a; pkill x"`) is refused though nothing runs; rewrite the text without the word there.
+- **Limits:** the merge lock and `pkill` block protect against mistakes, not against circumvention (`gh` API, `bash -c`, another binary). They do not apply to a merge the Bardi does on the website. `pkill` hook false positive: quoted `pkill`/`killall` right after `;`, `&&` or `|` (e.g. `git commit -m "a; pkill x"`) is refused, nothing runs; reword it.
 
 ## Issues and repo context
 
@@ -77,5 +76,6 @@ One container, one user: `ps`/`pgrep` show other sessions' processes, and GitHub
 ## Text for the Bardi
 
 - **Text for the Bardi** (PR, issue comment, report, channel request, `BLOQUEADO`) follows `docs/pt-controlado.md` (#478). **Write it in pt-BR**, even if the prompt, skill or source is in English. Every claim cites a source the Bardi can open (link, `arquivo:linha@sha`, issue or PR), never a scratchpad or temp-file path; no source: write "não verificado". Recommendation only with a source, or labelled "recomendação do autor". Rewriting does not change a fact, condition or value. Write "fazer merge", never "mergear".
+- **Browser (#966):** image's Firefox only (`oute-shot`; Playwright `executablePath: /opt/oute/firefox/firefox`). No downloaded libs/Chromium.
 - **Subagent (#832):** before opening one, write one tab line: `subagente: <what for, why>`.
 - **Haiku session: final wording goes to a Sonnet subagent (#481).** Text with a decision or risk for the Bardi (PR body, report, proposal, channel script, summary with options) is not left to Haiku's wording. Haiku hands the final wording to a Sonnet subagent (`Agent` tool, `model: "sonnet"`), giving it facts, sources and `docs/pt-controlado.md`. Before publishing, check its text against the facts: every number, condition and source must match, no new fact. If not, fix it or ask for a new draft. **Own model:** read the model id in the session context ("You are powered by the model named …" and its id). Id with `haiku` = Haiku. No id: treat as Haiku. **No subagent** (no `Agent` tool, or Sonnet fails): publish your own text and say on its first line that it came from Haiku and was not reviewed by Sonnet. A Sonnet or Opus session writes it itself and skips this rule.
