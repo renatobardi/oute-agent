@@ -579,6 +579,46 @@ fecha_do_pane() {
   return 0
 }
 
+# disco do container (#907): avisa em stderr e no log da rodada, sem bloquear, quando o espaço livre do /workspace
+# (OUTE_SWARM_DISK_PATH) fica abaixo de `disk_min_free_mb` de config/swarm.toml (2048 se o campo faltar). Sem medida
+# (pasta ausente, df que falha), não diz nada. OUTE_SWARM_DISK_FREE_MB troca a medida (teste). $1 = slug, $2 = pasta de estado
+disk_warn() {
+  local slug="$1" state="$2" path="${OUTE_SWARM_DISK_PATH:-/workspace}" min free
+  min="$(swarm_config_num disk_min_free_mb)"; [[ "$min" =~ ^[0-9]+$ ]] || min=2048
+  free="${OUTE_SWARM_DISK_FREE_MB:-}"
+  [[ -n "$free" ]] || free="$(df -Pm "$path" 2>/dev/null | awk 'NR == 2 {print $4}' || true)"
+  [[ "$free" =~ ^[0-9]+$ ]] || return 0
+  (( free < min )) || return 0
+  echo "oute-swarm: aviso: o $path tem $free MB livres, abaixo de $min MB (disk_min_free_mb em config/swarm.toml); $slug abre mesmo assim; limpe worktrees antigas (oute-task clean) e node_modules" >&2
+  slog "$state" "$(date -u +%FT%TZ) [disco] spawn $slug: $free MB livres em $path, abaixo de $min MB"
+  return 0
+}
+
+# campo numérico `<chave> = <n>` de config/swarm.toml (#907). Sem arquivo ou sem o campo, nada. $1 = chave
+swarm_config_num() {
+  local key="$1" f="${OUTE_SWARM_CONFIG:-/opt/oute/swarm.toml}"
+  [[ -r "$f" && "$key" =~ ^[a-z_]+$ ]] || return 0
+  sed -n "s/^$key *= *\([0-9][0-9]*\) *\(#.*\)\{0,1\}\$/\1/p" "$f" | head -1
+  return 0
+}
+
+# limpeza das pastas `tmp.*` do /tmp (#907, #900): o agente deixa `tmp.XXXX` (mktemp -d) com `.cache` e elas enchem o disco.
+# Remove as pastas do próprio usuário, direto em OUTE_SWARM_TMP (padrão /tmp), sem link simbólico, com mais de
+# `tmp_max_age_h` horas (config/swarm.toml, 24 se o campo faltar; a folga poupa a de sessão ainda aberta). Imprime a contagem
+# e grava `[tmp]` no log. $1 = pasta de estado
+tmp_limpa() {
+  local state="$1" dir="${OUTE_SWARM_TMP:-/tmp}" age n=0 d
+  age="$(swarm_config_num tmp_max_age_h)"; [[ "$age" =~ ^[0-9]+$ ]] || age=24
+  [[ -d "$dir" ]] || return 0
+  while IFS= read -r -d '' d; do
+    rm -rf -- "${d:?}" 2>/dev/null && n=$((n + 1))
+  done < <(find "$dir" -maxdepth 1 -type d -name 'tmp.*' -user "$(id -u)" -mmin "+$((age * 60))" -print0 2>/dev/null)
+  (( n > 0 )) || return 0
+  echo "limpeza do $dir: $n pasta(s) tmp.* com mais de ${age}h removida(s)"
+  slog "$state" "$(date -u +%FT%TZ) [tmp] $n pasta(s) tmp.* com mais de ${age}h removida(s) de $dir"
+  return 0
+}
+
 # carga do container (#623): avisa em stderr, sem bloquear, quando a média de 1 min do /proc/loadavg passa de 2 × nproc.
 # Sem o arquivo (o Mac), sem `nproc` ou com valor que não é número, não diz nada
 load_warn() {
@@ -695,6 +735,7 @@ cmd_spawn() {
     sed -e "s|{{N}}|${n:-$slug}|g" -e "s|{{SLUG}}|$slug|g" -e "s|{{ID}}|$round|g" "$LIB/swarm-worker.md"
   } > "$pfile"
   load_warn "$slug"
+  disk_warn "$slug" "$state"
   label="$(slab "$slug")"
   # troca de assinatura (#759): a aba da sessão parada fecha antes da nova abrir (mesmo label, mesma worktree: o oute-task reabre a
   # pasta e o branch dela, com as alterações). Sem fechar, as duas sessões mexeriam na mesma worktree
@@ -1126,6 +1167,7 @@ cmd_close() {
   # rodada fechada: o `oute-swarm watch` vê a marca e sai sozinho
   if (( all && yes && ! failed )); then
     date -u +%FT%TZ > "$state/fechada"; slog "$state" "$(cat "$state/fechada") rodada fechada"
+    tmp_limpa "$state"   # #907
   fi
   if (( ! pending )); then (( ! all )) || echo "nada a fechar"; return 0; fi
   (( ! closed )) || quota_snapshot close
