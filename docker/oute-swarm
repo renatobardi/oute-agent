@@ -1348,7 +1348,7 @@ w_snapshot() {
     seen="$(for k in "${!W_PREV[@]}"; do [[ "$k" == "pr|"* ]] || continue; k="${k#pr|}"; echo "${k%%|*}"; done \
             | jq -Rsc 'split("\n") | map(select(. != ""))')" || { gh_ok=0; break; }
     brs="$(w_sess_branches "$repo" "$main" "$state")" || brs='[]'   # sessões sem issue (#956): o PR vem pelo branch da worktree
-    if res="$(cd "$repo" && gh pr list --state all --limit 100 --json number,headRefName,headRefOid,state,mergeable,createdAt,url,statusCheckRollup 2>/dev/null)" \
+    if res="$(cd "$repo" && gh pr list --state all --limit 100 --json number,headRefName,headRefOid,state,isDraft,mergeable,createdAt,url,statusCheckRollup 2>/dev/null)" \
        && res="$(jq -r --arg since "$since" --argjson ns "$ns" --argjson seen "$seen" --argjson brs "$brs" --arg pf "$(w_pfx "$repo" "$main")" '
           def r: (.conclusion // "" | if . == "" then null else . end) // (.state // "") | ascii_upcase
                  | if test("^(SUCCESS|NEUTRAL|SKIPPED)$") then "pass"
@@ -1358,7 +1358,7 @@ w_snapshot() {
           | ([$brs[] | select(.b == $p.headRefName) | .n] | first) as $bn
           | ($bn // ($p.headRefName | split("/") | last | capture("^(?<n>[0-9]+)-").n)) as $n
           | select($bn != null or any($ns[]; . == $n) or any($seen[]; . == "\($pf)\($p.number)"))
-          | "pr\t\($pf)\($p.number)\t\($pf)\($n)\t\($p.state)\t\($p.mergeable // "UNKNOWN")\t\($p.url)\t\($p.headRefOid // "")",
+          | "pr\t\($pf)\($p.number)\t\($pf)\($n)\t\($p.state)\t\($p.mergeable // "UNKNOWN")\t\($p.isDraft // false)\t\($p.url)\t\($p.headRefOid // "")",
             ([$p.statusCheckRollup[]? | {name: ((.name // .context // "?") | gsub("[\t\n|]"; " ")),
                                            t: (.completedAt // .startedAt // ""), r: r}]
              | group_by(.name)[] | max_by(.t) | "ci\t\($pf)\($p.number)\t\(.name)\t\(.r)")' <<<"$res" 2>/dev/null)"; then
@@ -1370,10 +1370,11 @@ w_snapshot() {
   done < <(awk -v m="$main" '{print ($6 == "" ? m : $6)}' "$state/spawned" 2>/dev/null | sort -u)
   if (( gh_ok )); then
     w_keep "oldhead|"; w_keep "oldci|"; w_keep "merged|"
-    while IFS=$'\t' read -r kind num n st mg url oid; do
+    while IFS=$'\t' read -r kind num n st mg dr url oid; do
       case "$kind" in
         pr)
           W_CUR["pr|$num|$n"]="$st"; W_CUR["url|$num"]="$url"; prst[$num]="$st"
+          [[ "$dr" != true ]] || W_CUR["draft|$num"]=1   # #977: PR em rascunho não é PR pronto
           old="${W_PREV[head|$num]:-}"
           if [[ -n "$oid" ]]; then
             W_CUR["head|$num"]="$oid"
@@ -1456,8 +1457,16 @@ w_snapshot() {
   done < <(tell_nao_entregue "$state")
 }
 
+# w_ci_revisor <nome do check>: 0 se o check é de revisor externo (OUTE_WATCH_REVIEWER_RE, regex estendida sem
+# distinção de caixa; padrão `coderabbit`), que passa sozinho antes do CI do repo e não prova que o CI passou (#977)
+w_ci_revisor() {
+  local name="$1" re="${OUTE_WATCH_REVIEWER_RE:-coderabbit}"
+  grep -qiE -- "$re" <<<"$name"
+  return $?
+}
+
 w_diff() {
-  local k new old kind a b slug num pr f t head names quiet
+  local k new old kind a b slug num pr f t head names quiet own
   local -A okpr=()
   while IFS= read -r k; do
     [[ -n "$k" ]] || continue
@@ -1480,11 +1489,27 @@ w_diff() {
           num="${t#pr|}"; num="${num%%|*}"; pr="${pr:+$pr, }PR $(w_ref "$num") ${W_CUR[$t],,}"
         done
         [[ -n "$pr" || -z "${W_CUR[brpr|$slug]:-}" ]] || pr="PR $(w_ref "${W_CUR[brpr|$slug]}") open"
+        # #977: PR em rascunho (isDraft): a sessão parada não é anunciada como pronta (só log); o aviso sai quando o PR sai de rascunho
+        quiet=""
+        for t in "${!W_CUR[@]}"; do
+          [[ "$t" == "pr|"*"|${W_IID[$slug]:-${slug%%-*}}" ]] || continue
+          num="${t#pr|}"; num="${num%%|*}"
+          [[ -z "${W_CUR[draft|$num]:-}" ]] || { quiet=log; pr+=", em rascunho"; }
+        done
         case "$new" in
-          idle|done|blocked) w_ev sessao "$(w_label "$slug"): $new (${pr:-sem PR})" ;;
+          idle|done|blocked) w_ev sessao "$(w_label "$slug"): $new (${pr:-sem PR})" "$quiet" ;;
           working) if [[ "$old" =~ ^(idle|done|blocked)$ ]]; then w_ev sessao "$(w_label "$slug"): working (voltou a trabalhar)" log; fi ;;
           none) if [[ "$old" =~ ^(working|idle|done|blocked)$ ]]; then w_ev sessao "$(w_label "$slug"): sem agente na aba (o agente saiu?)"; fi ;;
         esac ;;
+      draft)
+        # #977: o PR saiu de rascunho com a sessão já parada: é agora que ela está pronta para auditar
+        [[ -n "$old" && -z "$new" ]] || continue
+        for t in "${!W_CUR[@]}"; do
+          [[ "$t" == "pr|$a|"* && "${W_CUR[$t]}" == OPEN ]] || continue
+          slug="$(w_owner "${t##*|}")"
+          [[ -n "$slug" && "${W_CUR[agent|$slug]:-}" =~ ^(idle|done|blocked)$ ]] || continue
+          w_ev sessao "$(w_label "$slug"): ${W_CUR[agent|$slug]} (PR $(w_ref "$a") open, saiu de rascunho)"
+        done ;;
       cota)
         [[ -z "$old" && -n "$new" ]] || continue
         w_ev cota "$(w_label "$a"): parada por cota esgotada na assinatura $new ($(w_quota_reset "$new")); troque com oute-swarm switch $a" ;;
@@ -1540,14 +1565,17 @@ w_diff() {
         else w_ev aviso "$a respondendo de novo" log; fi ;;
     esac
   done < <(printf '%s\n' "${!W_CUR[@]}" "${!W_PREV[@]}" | sort -u \
-             | awk -F'|' 'BEGIN { split("falha tab agent cota pr ci oldci merge ask res sub", o, " "); for (i in o) p[o[i]] = i }
+             | awk -F'|' 'BEGIN { split("falha tab agent cota pr draft ci oldci merge ask res sub", o, " "); for (i in o) p[o[i]] = i }
                           { print (p[$1] ? p[$1] : 9) "\t" $0 }' | sort -s -n -k1,1 | cut -f2-)
   for a in "${!okpr[@]}"; do
-    names="" head="${W_CUR[head|$a]:-}"
+    # #977: só vale com ao menos um check que não seja de revisor externo (CodeRabbit…): o workflow CI pode nem ter registrado ainda
+    names="" head="${W_CUR[head|$a]:-}" own=0
     while IFS= read -r k; do
       [[ "${W_CUR[$k]}" == pass ]] || { names=""; break; }
       names+="${names:+, }${k#"ci|$a|"}"
+      w_ci_revisor "${k#"ci|$a|"}" || own=1
     done < <(for k in "${!W_CUR[@]}"; do [[ "$k" == "ci|$a|"* ]] && echo "$k"; done | sort)
+    (( own )) || continue
     [[ -z "$names" ]] || w_ev ci "PR $(w_ref "$a") · verde${head:+ (head ${head:0:7})}: $names"
   done
   return 0

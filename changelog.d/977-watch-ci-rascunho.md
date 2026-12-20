@@ -1,0 +1,2 @@
+### Fixed
+- **`watch`: CI verde só com check do repo, e PR em rascunho não é PR pronto** (#977). O `[ci] … verde` só sai quando ao menos um check que não seja de revisor externo (CodeRabbit; `OUTE_WATCH_REVIEWER_RE` troca o padrão) passou no head, e a sessão parada com o PR em rascunho (`isDraft`) vai só ao log, sem acordar o dispatcher: o aviso `[sessao] … saiu de rascunho` sai quando o PR fica pronto. **Precisa de release** (`docker/oute-swarm` vai na imagem).
