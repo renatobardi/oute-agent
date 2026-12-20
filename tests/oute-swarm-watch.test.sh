@@ -13,6 +13,7 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 guarda_start "$TMP/guarda"
 rcv_stop   # sem receptor neste arquivo: porta fechada, nenhum evento alcança o coletor (a guarda, sem receptor, não vê nada, #815)
 . "$ROOT/tests/lib/swarm.sh"
+. "$ROOT/tests/lib/swarm-watch.sh"
 
 # 1. watch: cada evento impresso vai também para o log da rodada; a linha de base não grava nada
 CASE=eventos; round "$CASE"
@@ -67,13 +68,7 @@ check "sem issue: evento com o slug, sem #"             logged "[sessao] levanta
 check "sem issue: sem evento com # vazio"               bash -c '! grep -qF "[sessao] # levantar" <<<"$1"' _ "$(log_events)"
 
 # ---------------------------------------------------------------- #266: falha de CI em head já substituído
-# fake-pr <sha do head> [<estado>] [<checks do head, JSON>]: PR #12 da issue #7 no repo da rodada (usável nos ganchos)
-cat > "$BIN/fake-pr" <<'SH'
-#!/usr/bin/env bash
-jq -n --arg h "$1" --arg s "${2:-OPEN}" --argjson c "${3:-[]}" '[{number: 12, headRefName: "feat/7-foo", headRefOid: $h,
-  state: $s, mergeable: "MERGEABLE", createdAt: "2026-06-01T00:00:00Z", url: "https://github.com/x/y/pull/12",
-  statusCheckRollup: $c}]' > "$FAKE/prs-repo.json"
-SH
+# fake-pr (em tests/lib/swarm-watch.sh, também usado por oute-swarm-watch-ci.test.sh)
 # fake-checks <sha> <nome>=<conclusão>...: checks do commit (conclusão vazia = ainda rodando; "ctx:" na frente do nome
 # = status de commit, não check run)
 cat > "$BIN/fake-checks" <<'SH'
@@ -86,7 +81,7 @@ for a in "$@"; do
          startedAt: "2026-06-01T00:01:00Z", completedAt: (if $c == "" then null else "2026-06-01T00:05:00Z" end)}'; fi
 done | jq -s '{data: {repository: {object: {statusCheckRollup: {contexts: {nodes: .}}}}}}' > "$FAKE/checks-$sha.json"
 SH
-chmod +x "$BIN/fake-pr" "$BIN/fake-checks"
+chmod +x "$BIN/fake-checks"
 A=aaaaaaa1111111111111111111111111111111aa; B=bbbbbbb2222222222222222222222222222222bb
 RUN='[{"name":"checks","status":"IN_PROGRESS","conclusion":"","startedAt":"2026-06-01T00:01:00Z","completedAt":"0001-01-01T00:00:00Z"}]'
 OLDFAIL="[ci] PR #12 · checks: fail (head aaaaaaa, já substituído por bbbbbbb)"
