@@ -109,4 +109,6 @@ echo : > "$FAKE/on-sleep-2"
 wd
 check "pronto: [sessao] normal na fila"                   [ "$(grep -c '\[sessao\] #7 foo: done (PR #12 open)$' "$STATE/watch.queue")" -eq 1 ]
 
+guarda_check
+guarda_stop   # sem isto o receptor da guarda fica órfão e segura a saída do teste (#995)
 check_end
