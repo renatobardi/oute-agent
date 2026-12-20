@@ -1489,12 +1489,13 @@ w_diff() {
           num="${t#pr|}"; num="${num%%|*}"; pr="${pr:+$pr, }PR $(w_ref "$num") ${W_CUR[$t],,}"
         done
         [[ -n "$pr" || -z "${W_CUR[brpr|$slug]:-}" ]] || pr="PR $(w_ref "${W_CUR[brpr|$slug]}") open"
-        # #977: PR em rascunho (isDraft): a sessão parada não é anunciada como pronta (só log); o aviso sai quando o PR sai de rascunho
+        # #977: PR em rascunho (isDraft): a sessão parada não é anunciada como pronta (só log); o aviso sai quando o PR sai de rascunho.
+        # #995: só idle e done ficam no log; blocked pede o Bardi e vai à fila mesmo com o PR em rascunho
         quiet=""
         for t in "${!W_CUR[@]}"; do
           [[ "$t" == "pr|"*"|${W_IID[$slug]:-${slug%%-*}}" ]] || continue
           num="${t#pr|}"; num="${num%%|*}"
-          [[ -z "${W_CUR[draft|$num]:-}" ]] || { quiet=log; pr+=", em rascunho"; }
+          [[ -z "${W_CUR[draft|$num]:-}" ]] || { [[ "$new" == blocked ]] || quiet=log; pr+=", em rascunho"; }
         done
         case "$new" in
           idle|done|blocked) w_ev sessao "$(w_label "$slug"): $new (${pr:-sem PR})" "$quiet" ;;

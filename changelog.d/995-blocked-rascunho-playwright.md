@@ -1,0 +1,3 @@
+### Fixed
+- **`oute-swarm watch`: sessão `blocked` com o PR em rascunho volta a avisar o dispatcher** (#995). Em rascunho, só `idle` e `done` ficam no log; `blocked` entra na fila como `[sessao] … blocked (PR #n open, em rascunho)`. **Precisa de release** (`docker/oute-swarm` vai na imagem).
+- **Notas dos agentes: o Playwright não usa o Firefox da imagem** (#995). Testado com `playwright-core` 1.57.0: o Firefox ESR da imagem não tem o protocolo do Playwright (Juggler) e sai na hora. A nota de `docker/agent-notes.md` agora diz que só o `oute-shot` é testado. **Precisa de release** (`docker/agent-notes.md` vai na imagem).
