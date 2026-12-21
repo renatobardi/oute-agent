@@ -1,0 +1,2 @@
+### Fixed
+- **`oute-swarm close` encerra os processos órfãos da worktree da aba fechada** (#1005). Receptores OTLP de teste de worktree já fechada seguravam as 3 vagas de teste (rodada swarm-1220-1954). O `close` manda SIGTERM (e SIGKILL, depois de até 2 s) aos processos do próprio usuário cujo comando traz o caminho da worktree da aba; os de outra worktree seguem vivos, nada por nome nem `pkill`. Diz numa linha quantos encerrou e os pids; sem `--yes`, só lista. **Precisa de release** (`docker/oute-swarm` vai na imagem).

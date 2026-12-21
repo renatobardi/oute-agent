@@ -50,7 +50,7 @@
 #                                                   Idempotente; o spawn da rodada parada recusa com código 9
 #   oute-swarm dark-parada deploy                   (usado pelo juiz, #844) o verify do deploy falhou e o rollback já rodou: grava dark_parada=deploy
 #                                                   no meta; o spawn recusa com código 9 (o juiz fecha a rodada)
-#   oute-swarm close <n>-<slug>|--all [--yes]      fecha a(s) aba(s) do herdr da rodada (encerra o agente). Sem --yes: só mostra
+#   oute-swarm close <n>-<slug>|--all [--yes]      fecha a(s) aba(s) do herdr da rodada (encerra o agente e, #1005, os processos do usuário com a worktree da aba no comando; diz quantos e os pids). Sem --yes: só mostra
 #   oute-swarm watch [--interval s] [--round ID]    uma linha por mudança real, a cada 15 s (#949; OUTE_WATCH_INTERVAL)
 #              [--deliver]                          --deliver: em vez de depender do harness, digita os eventos (agrupados, numa
 #                                                   mensagem) no campo do dispatcher parado; nunca com ele ocupado nem sem achar
@@ -1132,6 +1132,35 @@ cmd_subagente() {
   return 0
 }
 
+# processos órfãos da worktree da aba fechada (#1005): `oute-swarm close` encerra os processos do próprio usuário cujo comando
+# aponta para a worktree (<repo>-<slug>), como o receptor OTLP de teste que segura as vagas. Só pelo caminho no comando: nunca por
+# nome, nunca `pkill`. O caminho tem de terminar ali (fim, ou fora de [A-Za-z0-9_.-]), para `<repo>-7-foo` não pegar `<repo>-7-foobar`;
+# o próprio processo e os ancestrais ficam fora (o caminho vai ao awk por ambiente, para o awk não casar consigo). $1 = pasta de estado, $2 = slug, $3 = 1 para encerrar (0: só lista, a simulação)
+close_procs() {
+  local state="$1" slug="$2" yes="$3" repo wt pids=() p anc="" q i alive
+  repo="$(meta_get "$state" repo)"; [[ -n "$repo" ]] || return 0
+  wt="$(git -C "$repo" worktree list --porcelain 2>/dev/null | awk -v w="$(basename "$repo")-$slug" '/^worktree / { p = substr($0, 10); n = p; sub(/.*\//, "", n); if (n == w) { print p; exit } }')" || wt=""
+  [[ -n "$wt" ]] || return 0
+  q=$$; while [[ "$q" =~ ^[0-9]+$ && "$q" -gt 1 ]]; do anc="$anc $q "; q="$(ps -o ppid= -p "$q" 2>/dev/null | tr -d ' ')"; done
+  while read -r p _; do
+    [[ "$anc" != *" $p "* ]] || continue
+    pids+=("$p")
+  done < <(ps -u "$(id -u)" -o pid= -o args= 2>/dev/null | W="$wt" awk '{ a = $0; sub(/^ *[0-9]+ /, "", a); w = ENVIRON["W"]
+      while ((i = index(a, w)) > 0) { c = substr(a, i + length(w), 1); if (c == "" || c !~ /[A-Za-z0-9_.-]/) { print $1; next } a = substr(a, i + length(w)) } }')
+  (( ${#pids[@]} > 0 )) || return 0
+  if (( ! yes )); then echo "encerraria $(slab "$slug"): ${#pids[@]} processo(s) da worktree (pids ${pids[*]})"; return 0; fi
+  kill -TERM "${pids[@]}" 2>/dev/null || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    alive=0; for p in "${pids[@]}"; do ! kill -0 "$p" 2>/dev/null || alive=1; done
+    (( alive )) || break
+    read -r -t 0.2 <> <(:) || true
+  done
+  for p in "${pids[@]}"; do ! kill -0 "$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null || true; done
+  echo "encerrei $(slab "$slug"): ${#pids[@]} processo(s) da worktree (pids ${pids[*]})"
+  slog "$state" "$(date -u +%FT%TZ) [procs] close $slug: ${#pids[@]} processo(s) encerrado(s) (pids ${pids[*]})"
+  return 0
+}
+
 cmd_close() {
   local yes=0 all=0 want="" slug pane agent ts tab label id="" closed=0 pending=0 found=0 failed=0 state
   while [[ $# -gt 0 ]]; do
@@ -1155,13 +1184,14 @@ cmd_close() {
     if [[ -z "$id" ]]; then
       (( ! yes )) || mark_closed "$state" "$slug"
       echo "já fechada: $label"
+      close_procs "$state" "$slug" "$yes"
       continue
     fi
     pending=1
     if (( yes )); then
-      if herdr tab close "$id" >/dev/null 2>&1; then mark_closed "$state" "$slug"; echo "fechada: $label ($id)"; closed=1
+      if herdr tab close "$id" >/dev/null 2>&1; then mark_closed "$state" "$slug"; echo "fechada: $label ($id)"; closed=1; close_procs "$state" "$slug" 1
       else echo "falhou fechar $label ($id); feche manualmente" >&2; failed=1; fi
-    else echo "fechar: $label ($id)"; fi
+    else echo "fechar: $label ($id)"; close_procs "$state" "$slug" 0; fi
   done < "$state/spawned"
   (( all || found )) || die "$want não é desta rodada ($(basename "$state"))"
   # rodada fechada: o `oute-swarm watch` vê a marca e sai sozinho
