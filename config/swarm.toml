@@ -4,3 +4,11 @@
 # Teto de custo da rodada do modo dark, em USD, quando a abertura não traz `--budget`. O spawn recusa (código 9) com o custo da
 # rodada, lido do agent-studio (`GET /v1/usage?rodada=`), nesse valor ou acima. Valor inicial decidido pelo Bardi na #844.
 dark_budget_usd = 1000
+
+# Disco do container (#907). O `oute-swarm spawn` avisa (stderr e linha `[disco]` no log da rodada), sem bloquear, quando o espaço livre
+# do /workspace fica abaixo desse valor, em MB. Referência: três worktrees com dependências do web ocupam 513–556 MB cada.
+disk_min_free_mb = 2048
+
+# Limpeza do /tmp (#907, #900). O `oute-swarm close --all --yes` remove as pastas `tmp.*` do /tmp do próprio usuário com mais de
+# tantas horas (a folga poupa a de sessão ainda aberta).
+tmp_max_age_h = 24

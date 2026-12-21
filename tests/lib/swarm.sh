@@ -101,6 +101,8 @@ cp "$ROOT/tests/lib/fake-oute-quota.sh" "$BIN/oute-quota"
 export OUTE_NAMES_PY="$TMP/sem-names.py"
 # carga do container (#623): sem o /proc/loadavg de quem roda o teste (o aviso do spawn dependeria da carga da máquina); o tema `carga` aponta para o arquivo dele
 export OUTE_SWARM_LOADAVG="$TMP/sem-loadavg"
+export OUTE_SWARM_DISK_PATH="$TMP/sem-disco"   # #907: o disco de quem roda o teste não entra
+export OUTE_SWARM_TMP="$TMP/sem-tmp"            # #907: o `close --all --yes` dos testes não limpa o /tmp de quem os roda
 # watch_garante (#974): o spawn, o ask e o answered não sobem watch nos testes (o sleep falso, sem FAKE_WATCH, deixaria o laço girando);
 # os casos da #974 em tests/oute-swarm-watch.test.sh ligam com OUTE_SWARM_WATCH_GUARD=1
 export OUTE_SWARM_WATCH_GUARD=0
