@@ -1,0 +1,2 @@
+### Fixed
+- **`oute-swarm pr-comment` roda `git fetch origin <base do PR>` antes do `oute-refcheck`** (#906). Clone local desatualizado marcava o SHA do squash como `commit não existe` (3× nas rodadas swarm-1212-2208 a 1213-1652); a base vem de `gh pr view`, o fetch é só leitura e, se falhar, só avisa no stderr. Nenhuma linha nova em `docker/swarm/merge.md`. **Precisa de release** (`docker/oute-swarm` vai na imagem).
