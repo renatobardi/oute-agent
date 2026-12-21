@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Testes do oute-swarm, tema: o `watch` e o PR ainda não pronto (#977): `[ci] … verde` só com um check que não seja de
-# revisor externo, e sessão parada com o PR em rascunho (isDraft) não é anunciada como pronta.
+# revisor externo, e sessão parada (idle/done) com o PR em rascunho (isDraft) não é anunciada como pronta; blocked é (#995).
 # Bash puro, sem herdr, gh nem rede de verdade (dublês e apoio em tests/lib/swarm.sh e tests/lib/swarm-watch.sh).
 # Uso: tests/oute-swarm-watch-ci.test.sh   (sai != 0 se algum caso falhar)
 set -uo pipefail
@@ -87,6 +87,18 @@ check "rascunho: sem [sessao] pronto antes de sair"      [ -z "$(grep -F '[sessa
 check "rascunho: sai de rascunho, a sessão é anunciada"  logged "[sessao] #7 foo: done (PR #12 open, saiu de rascunho)"
 check "rascunho: o aviso de saída entra na fila"         [ "$(grep -c 'done (PR #12 open, saiu de rascunho)' "$STATE/watch.queue")" -eq 1 ]
 
+# 5b. PR em rascunho com a sessão blocked (#995): blocked pede o Bardi, então o [sessao] entra na fila mesmo em rascunho
+CASE=rascunho-blocked; dround "$CASE"; ag working
+cat > "$FAKE/on-sleep-1" <<SH
+fake-tabs blocked
+fake-pr $A OPEN '[]' true
+SH
+echo : > "$FAKE/on-sleep-2"
+wd
+check "rascunho blocked: código 0"                       [ "$RC" -eq 0 ]
+check "rascunho blocked: [sessao] no log, marcado"       logged "[sessao] #7 foo: blocked (PR #12 open, em rascunho)"
+check "rascunho blocked: entra na fila do dispatcher"    [ "$(grep -c '\[sessao\] #7 foo: blocked (PR #12 open, em rascunho)$' "$STATE/watch.queue")" -eq 1 ]
+
 # 6. PR fora de rascunho desde o início: o [sessao] sai como sempre
 CASE=pronto; dround "$CASE"; ag working
 cat > "$FAKE/on-sleep-1" <<SH
@@ -97,4 +109,6 @@ echo : > "$FAKE/on-sleep-2"
 wd
 check "pronto: [sessao] normal na fila"                   [ "$(grep -c '\[sessao\] #7 foo: done (PR #12 open)$' "$STATE/watch.queue")" -eq 1 ]
 
+guarda_check
+guarda_stop   # sem isto o receptor da guarda fica órfão e segura a saída do teste (#995)
 check_end
