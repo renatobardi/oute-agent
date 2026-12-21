@@ -19,7 +19,8 @@ export OUTE_SWARM_TMP="$TMP/nao-existe"
 
 # cenário: worktree da sessão 7-foo, a de 8-bar, uma pasta irmã de nome parecido (7-foobar) e processos em cada uma
 cenario() {
-  round "$1"; wt_add 7-foo; W7="$WT"; wt_add 8-bar; W8="$WT"
+  local rodada="$1"
+  round "$rodada"; wt_add 7-foo; W7="$WT"; wt_add 8-bar; W8="$WT"
   W7B="$(dirname "$REPO")/$(basename "$REPO")-7-foobar"; mkdir -p "$W7B"
   proc_start "$W7/src/run.py"; P7A="$PROC"
   proc_start "--dir=$W7" ignora-term; P7B="$PROC"
