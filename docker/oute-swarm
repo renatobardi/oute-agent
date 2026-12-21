@@ -382,9 +382,7 @@ dark_prereqs() {
 # modo dark (#844): o teto padrão da rodada, `dark_budget_usd = <número>` em config/swarm.toml (montado em /opt/oute/swarm.toml).
 # Imprime o valor; sem arquivo ou sem o campo, nada
 dark_budget_config() {
-  local f="${OUTE_SWARM_CONFIG:-/opt/oute/swarm.toml}"
-  [[ -r "$f" ]] || return 0
-  sed -n 's/^dark_budget_usd *= *\([0-9][0-9.]*\) *\(#.*\)\{0,1\}$/\1/p' "$f" | head -1
+  swarm_config_num dark_budget_usd
   return 0
 }
 
@@ -594,23 +592,25 @@ disk_warn() {
   return 0
 }
 
-# campo numérico `<chave> = <n>` de config/swarm.toml (#907). Sem arquivo ou sem o campo, nada. $1 = chave
+# campo numérico (inteiro ou decimal) `<chave> = <n>` de config/swarm.toml (#907; o `dark_budget_config` também a usa). Sem arquivo ou sem o campo, nada. $1 = chave
 swarm_config_num() {
   local key="$1" f="${OUTE_SWARM_CONFIG:-/opt/oute/swarm.toml}"
   [[ -r "$f" && "$key" =~ ^[a-z_]+$ ]] || return 0
-  sed -n "s/^$key *= *\([0-9][0-9]*\) *\(#.*\)\{0,1\}\$/\1/p" "$f" | head -1
+  sed -n "s/^$key *= *\([0-9][0-9.]*\) *\(#.*\)\{0,1\}\$/\1/p" "$f" | head -1
   return 0
 }
 
 # limpeza das pastas `tmp.*` do /tmp (#907, #900): o agente deixa `tmp.XXXX` (mktemp -d) com `.cache` e elas enchem o disco.
 # Remove as pastas do próprio usuário, direto em OUTE_SWARM_TMP (padrão /tmp), sem link simbólico, com mais de
-# `tmp_max_age_h` horas (config/swarm.toml, 24 se o campo faltar; a folga poupa a de sessão ainda aberta). Imprime a contagem
+# `tmp_max_age_h` horas, e sem nenhum arquivo ou subpasta dentro mais novo que isso (config/swarm.toml, 24 se o campo faltar; a folga poupa a de sessão ainda aberta). Imprime a contagem
 # e grava `[tmp]` no log. $1 = pasta de estado
 tmp_limpa() {
   local state="$1" dir="${OUTE_SWARM_TMP:-/tmp}" age n=0 d
   age="$(swarm_config_num tmp_max_age_h)"; [[ "$age" =~ ^[0-9]+$ ]] || age=24
   [[ -d "$dir" ]] || return 0
   while IFS= read -r -d '' d; do
+    # o mtime da pasta não muda com escrita em subpasta: com qualquer entrada dentro mais nova que o limite, a pasta é de sessão viva
+    [[ -z "$(find "$d" -mindepth 1 -mmin "-$((age * 60))" -print -quit 2>/dev/null)" ]] || continue
     rm -rf -- "${d:?}" 2>/dev/null && n=$((n + 1))
   done < <(find "$dir" -maxdepth 1 -type d -name 'tmp.*' -user "$(id -u)" -mmin "+$((age * 60))" -print0 2>/dev/null)
   (( n > 0 )) || return 0

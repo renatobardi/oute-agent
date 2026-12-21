@@ -42,10 +42,11 @@ check "config/swarm.toml do repo: disk_min_free_mb e tmp_max_age_h" bash -c 'gre
 
 # ---------------------------------------------------------------- limpeza do /tmp no close --all --yes
 T="$TMP/tmpdir"; mkdir -p "$T"; export OUTE_SWARM_TMP="$T"
-velha() { local nome="$1"; mkdir -p "$T/$nome/.cache"; touch "$T/$nome/.cache/x"; touch -d "5 hours ago" "$T/$nome"; return 0; }
+velha() { local nome="$1"; mkdir -p "$T/$nome/.cache"; touch "$T/$nome/.cache/x"; touch -d "5 hours ago" "$T/$nome" "$T/$nome/.cache" "$T/$nome/.cache/x"; return 0; }
 velha tmp.velha1; velha tmp.velha2; velha outra-velha
 mkdir -p "$T/tmp.nova"; mkdir -p "$T/tmp.limite"; touch -d '110 minutes ago' "$T/tmp.limite"
 : > "$T/tmp.arquivo"; touch -d '5 hours ago' "$T/tmp.arquivo"
+mkdir -p "$T/tmp.viva/sub/fundo"; touch "$T/tmp.viva/sub/fundo/recente"; touch -d '5 hours ago' "$T/tmp.viva/sub/fundo" "$T/tmp.viva/sub" "$T/tmp.viva"   # só o arquivo dentro é novo
 mkdir -p "$TMP/alvo"; echo vivo > "$TMP/alvo/f"; ln -s "$TMP/alvo" "$T/tmp.link"
 CASE=limpa; round "$CASE"; : > "$STATE/spawned"
 sw close --all --yes
@@ -56,6 +57,7 @@ check "close: conta 2 pastas"                              grep -qF ': 2 pasta(s
 check "close: linha [tmp] no log"                          grep -qF ' [tmp] 2 pasta(s) tmp.* com mais de 2h' "$STATE/log"
 check "close: pasta tmp.* nova fica"                       test -d "$T/tmp.nova"
 check "close: pasta tmp.* dentro da idade (110 min < 2h) fica" test -d "$T/tmp.limite"
+check "close: pasta velha com arquivo recente em subpasta fica (sessão viva)" test -f "$T/tmp.viva/sub/fundo/recente"
 check "close: pasta velha sem o prefixo tmp. fica"         test -d "$T/outra-velha"
 check "close: arquivo tmp.* (não pasta) fica"              test -f "$T/tmp.arquivo"
 check "close: link simbólico fica, e o alvo dele também"   bash -c '[ -L "$1/tmp.link" ] && [ -f "$2/alvo/f" ]' _ "$T" "$TMP"
