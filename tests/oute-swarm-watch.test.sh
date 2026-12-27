@@ -106,6 +106,19 @@ check "substituído: log = stdout"                        [ "$(log_events)" == "
 watch
 check "substituído: não repete depois do reinício"       [ "$(count "$OLDFAIL")" -eq 1 -a "$(reads "$A")" -eq 1 ]
 
+# 7f2. #1014: com --deliver, a falha de head já substituído fica só no log; nada entra na fila do dispatcher
+CASE=substituido-fila; dround "$CASE"; ag working
+FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN "$RUN"
+cat > "$FAKE/on-sleep-1" <<SH
+fake-pr $B OPEN '$RUN'
+fake-checks $A checks=FAILURE
+SH
+echo : > "$FAKE/on-sleep-2"
+wd
+check "substituído na fila: código 0"                    [ "$RC" -eq 0 ]
+check "substituído na fila: o log registra a falha"      logged "$OLDFAIL"
+check "substituído na fila: nada na fila do dispatcher"  bash -c '! grep -qF "já substituído" "$1" 2>/dev/null' _ "$STATE/watch.queue"
+
 # 7g. falha já emitida enquanto o head era o atual não sai de novo quando ele é substituído
 CASE=jaemitida; round "$CASE"
 FAKE="$FAKE" "$BIN/fake-pr" "$A" OPEN "$RUN"

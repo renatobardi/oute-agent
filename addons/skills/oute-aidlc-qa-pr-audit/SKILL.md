@@ -306,6 +306,7 @@ Regras duras do oute-agent que costumam aparecer (confira no AGENTS.md da base; 
 - workflows de CI só pelo Bardi; mudança de host do oute-server é do repo `lab`;
 - ai-memory não muda de comportamento sem decisão do Bardi;
 - addon com prefixo `oute-`; primitivo que cita addon traz plano B inline (ADR-06);
+- PR que muda `web/` em repo com `docs/design/capturas/` (#986, #1014): sem capturas em `docs/design/capturas/pr-<n>/` e sem a linha `Sem mudança de tela: <motivo>` no corpo é BLOCKING, como no `premerge`; cite o texto da regra do `AGENTS.md` do repo alvo, e não dê `merge como está` com essa falta;
 - entrega por PR, `Closes` só com todos os critérios; o critério de pós-deploy (fase `ship`: só se verifica depois da release e do deploy nos hosts) não conta, mas vai no `## Falta` com `(ship)` (se não estiver, BLOCKING).
 
 **Slop bar (bloqueio).** Defeito objetivo, com evidência que qualquer um confere. Cada ocorrência é BLOCKING:
