@@ -10,7 +10,7 @@
 # PINS_GH_TOKEN (opcional; o job agendado do CI usa): vai no cabeçalho das consultas ao GitHub, pela entrada padrão do
 #   curl (nunca na linha de comando), para não cair no limite de consultas sem token.
 # Adiados (config/pins-adiados, ou PINS_ADIADOS): produto atrasado de propósito sai como ADIADO, com o motivo, e não
-#   muda o código de saída. Uma linha por produto: `<produto> <motivo>`; linha com # no começo é comentário.
+#   muda o código de saída. Uma linha por produto: `<produto> <motivo>` (o produto pode ter espaços, como `ai-memory (servidor)`); linha com # no começo é comentário.
 # Precisa de curl e jq. Roda também no bash 3.2 do macOS.
 set -euo pipefail
 ROOT="${PINS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -40,7 +40,7 @@ get() {
 adiado() { # produto -> o motivo, se está em $ADIADOS (vazio se não)
   local nome="$1"
   [[ -f "$ADIADOS" ]] || return 0
-  awk -v p="$nome" '$1 == p && $1 !~ /^#/ { $1 = ""; sub(/^ +/, ""); print (length($0) ? $0 : "adiado"); exit }' "$ADIADOS"
+  awk -v p="$nome" 'index($0, p) == 1 && (length($0) == length(p) || substr($0, length(p) + 1, 1) == " ") { $0 = substr($0, length(p) + 1); sub(/^ +/, ""); print (length($0) ? $0 : "adiado"); exit }' "$ADIADOS"
   return 0
 }
 

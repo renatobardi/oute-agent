@@ -67,7 +67,7 @@ RUN --mount=type=cache,target=/root/.npm \
 ARG CLAUDE_CODE_VERSION=2.1.352
 ARG CLAUDE_CODE_SHA256_ARM64=c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588
 ARG CLAUDE_CODE_SHA256_AMD64=8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa
-ARG CODEX_VERSION=0.177.4
+ARG CODEX_VERSION=0.180.0
 ARG CODEX_INSTALLER_SHA256=a1b306ce2341477eb7d1394055936020e2e1e2889ef02381b2265b57b37b991d
 # pi (#919): só uso manual, só a cópia da imagem (o shim não usa um pi do home); versão fixa, sem instalador no home.
 # O modelo vem do llm-proxy-pi (provider `oute`, ~/.pi/agent/models.json do entrypoint).
@@ -89,9 +89,9 @@ RUN --mount=type=cache,target=/root/.npm \
 # GitHub (herdr, rclone, gh, uv) ou calculado sobre o arquivo versionado do fornecedor (aws, gcloud: não publicam sha256).
 # Conferir e atualizar na release com `scripts/pins-check`.
 # uv (python tooling)
-ARG UV_VERSION=0.13.15
-ARG UV_SHA256_ARM64=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767
-ARG UV_SHA256_AMD64=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+ARG UV_VERSION=0.14.0
+ARG UV_SHA256_ARM64=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
+ARG UV_SHA256_AMD64=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
 RUN case "$TARGETARCH" in \
       arm64) arch=aarch64; sum="$UV_SHA256_ARM64" ;; \
       amd64) arch=x86_64; sum="$UV_SHA256_AMD64" ;; \
@@ -132,9 +132,9 @@ RUN case "$TARGETARCH" in \
     && unzip -q /tmp/rclone.zip -d /tmp && install -m 0755 "/tmp/${d}/rclone" /usr/local/bin/rclone \
     && rm -rf /tmp/rclone.zip "/tmp/${d:?}"
 # gh
-ARG GH_VERSION=2.107.0
-ARG GH_SHA256_ARM64=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f
-ARG GH_SHA256_AMD64=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270
+ARG GH_VERSION=2.108.0
+ARG GH_SHA256_ARM64=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
+ARG GH_SHA256_AMD64=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
 RUN case "$TARGETARCH" in \
       arm64) sum="$GH_SHA256_ARM64" ;; \
       amd64) sum="$GH_SHA256_AMD64" ;; \
@@ -147,9 +147,9 @@ RUN case "$TARGETARCH" in \
     && tar -xzf /tmp/gh.tar.gz -C /tmp && install -m 0755 "/tmp/${d}/bin/gh" /usr/local/bin/gh \
     && rm -rf /tmp/gh.tar.gz "/tmp/${d:?}"
 # aws cli v2 (o zip versionado; a AWS não publica sha256, o pin é o sha256 calculado sobre ele)
-ARG AWS_CLI_VERSION=2.44.5
-ARG AWS_CLI_SHA256_ARM64=6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b
-ARG AWS_CLI_SHA256_AMD64=3a82acac31f98f4d89e09ac9d2ced10ec21a1092608d433f5b4949bac2688aa5
+ARG AWS_CLI_VERSION=2.44.6
+ARG AWS_CLI_SHA256_ARM64=3bcfe314760883f68a7791f9bdb1db6adc6f389f7f3c7fb5c2f0320e383983e6
+ARG AWS_CLI_SHA256_AMD64=b708499fae77c88d3ba061ca06ac1b0391f2a743b5f23f1f727a78dff33b5b42
 RUN case "$TARGETARCH" in \
       arm64) arch=aarch64; sum="$AWS_CLI_SHA256_ARM64" ;; \
       amd64) arch=x86_64; sum="$AWS_CLI_SHA256_AMD64" ;; \
@@ -211,15 +211,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends golang-go postg
     && for b in initdb pg_ctl postgres; do ln -sf "$pgbin/$b" "/usr/local/bin/$b"; done \
     && go version && initdb --version
 # oci cli (versão fixa; o pipx não confere hash)
-ARG OCI_CLI_VERSION=3.98.0
+ARG OCI_CLI_VERSION=3.99.1
 RUN --mount=type=cache,target=/root/.cache \
     pipx install --global "oci-cli==${OCI_CLI_VERSION}" 2>/dev/null \
     || PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "oci-cli==${OCI_CLI_VERSION}"
 # ai-memory (Akita) — binário da release, versão fixa (igual à imagem do servidor no compose)
 # sha256 = `digest` do asset na release (o mesmo valor da tabela "Checksums" das notas da release) (#922)
-ARG AI_MEMORY_VERSION=3.7.5
-ARG AI_MEMORY_SHA256_ARM64=5e934d18dcabdb996cca7b9f98315fff97656522d7ee297b00af0a0287294b97
-ARG AI_MEMORY_SHA256_AMD64=e9579b045c90376efa853b06ee4619894d428e2bde7f09e83af898651356d77a
+ARG AI_MEMORY_VERSION=3.7.7
+ARG AI_MEMORY_SHA256_ARM64=d3e6a57adde5f2cf7105cacf3ca090dac63f1e5279cad62db31ae0a04e0d32ce
+ARG AI_MEMORY_SHA256_AMD64=dde1ece285532d1a1e199b5ec5726959dc00a9b45a7e591a2eaa128a08f9675c
 RUN case "$TARGETARCH" in \
       arm64) arch=aarch64; sum="$AI_MEMORY_SHA256_ARM64" ;; \
       amd64) arch=x86_64; sum="$AI_MEMORY_SHA256_AMD64" ;; \

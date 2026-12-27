@@ -2,3 +2,6 @@
 # Uma linha por produto, com o nome da coluna "produto" do pins-check: `<produto> <motivo>`. Tire a linha quando atualizar.
 duckdb #920, adiado pelo Bardi (2026-12-13)
 surrealdb #921, adiado pelo Bardi (2026-12-13)
+ai-memory (imagem) #1009, sobe só até 3.7.7; 3.8.x muda o ai-memory e pede decisão do Bardi
+ai-memory (servidor) #1009, sobe só até 3.7.7; 3.8.x muda o ai-memory e pede decisão do Bardi
+aws-cli #1009, a tag mais nova é preview (2.45.0-credsd-preview); o pin 2.44.6 é a estável
