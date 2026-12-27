@@ -25,7 +25,7 @@ nid() {
          "$SWARM" "$@" 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
   return 0
 }
-snap() { cat "$STATE/log" "$OTHER/log" "$STATE/spawned" "$OTHER/spawned" "$STATE/closed" "$OTHER/closed" "$STATE/autorizacao" 2>/dev/null | md5sum; ls "$STATE" "$OTHER" | md5sum; return 0; }
+snap() { cat "$STATE/log" "$OTHER/log" "$STATE/spawned" "$OTHER/spawned" "$STATE/closed" "$OTHER/closed" "$STATE/autorizacao" 2>/dev/null; ls "$STATE" "$OTHER"; return 0; }
 
 # 1. cada subcomando que grava na rodada: recusa com 10, mensagem nomeando a variável, nada gravado em nenhuma rodada
 ROUND=""
