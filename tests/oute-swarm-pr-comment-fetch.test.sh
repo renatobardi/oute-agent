@@ -18,9 +18,15 @@ export OUTE_REFCHECK_REPO=o/r
 . "$ROOT/tests/lib/swarm-pr-comment.sh"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
-# gclone <caso>: origem bare com um commit em main e um clone em $TMP/<caso>/clone; o clone fica na pasta da execução
+# #1008: o SHA do squash vem das datas dos commits. Com o relógio, ele mudava a cada segundo, e em ~1,5% dos segundos o
+# prefixo de 9 caracteres saía só com dígitos: o oute-refcheck só confere SHA com letra e dígito (docker/oute-refcheck:152,
+# "evita número puro"), então o squash não era conferido e "sem origem"/"sem base" não eram recusados. Datas fixas
+# (T_UM, T_SQ) dão sempre o mesmo SHA, com letra e dígito. T_DIG: data que dá prefixo só de dígitos (achada por busca).
+T_UM=1766000000; T_SQ=1766000001; T_DIG=1766000063
+# gclone <caso> [data do squash]: origem bare com um commit em main e um clone em $TMP/<caso>/clone; o clone fica na pasta da execução
 gclone() {
-  local caso="$1" d="$TMP/$1"
+  local caso="$1" d="$TMP/$1" tsq="${2:-$T_SQ}"
+  export GIT_AUTHOR_DATE="$T_UM +0000" GIT_COMMITTER_DATE="$T_UM +0000"
   round "$caso"
   mkdir -p "$d"
   git init -q --bare -b main "$d/origem.git"
@@ -30,6 +36,7 @@ gclone() {
   git -C "$d/clone" push -q origin main
   # um commit novo na origem (o squash do merge), que o clone ainda não tem
   git clone -q "$d/origem.git" "$d/outro" 2>/dev/null
+  export GIT_AUTHOR_DATE="$tsq +0000" GIT_COMMITTER_DATE="$tsq +0000"
   git -C "$d/outro" commit -q --allow-empty -m squash
   git -C "$d/outro" push -q origin main
   SQUASH="$(git -C "$d/outro" rev-parse HEAD)"
@@ -48,6 +55,7 @@ swc() {
 
 # 1. clone desatualizado: o fetch traz o SHA do squash e o comentário sai
 CASE=atrasado; gclone "$CASE"
+check "atrasado: o prefixo do squash tem letra e dígito (senão o refcheck não o confere, #1008)" bash -c '[[ "${1:0:9}" == *[a-f]* && "${1:0:9}" == *[0-9]* ]]' _ "$SQUASH"
 check "atrasado: o clone ainda não tem o squash (pré-condição)" bash -c '! git -C "$1" cat-file -e "$2^{commit}" 2>/dev/null' _ "$TMP/$CASE/clone" "$SQUASH"
 swc "$CASE"
 check "atrasado: código 0"                                  [ "$RC" -eq 0 ]
@@ -95,5 +103,12 @@ check "sem base: sem aviso de fetch"                        bash -c '! grep -qF 
 CASE=basehostil; gclone "$CASE"; echo '--upload-pack=touch /tmp/x' > "$FAKE/base"
 swc "$CASE"
 check "base hostil: nenhum fetch, sem aviso de fetch"       bash -c '! grep -qF "git fetch" <<<"$1"' _ "$ERR"
+
+# 7. a causa da instabilidade (#1008): prefixo do squash só com dígitos não é conferido pelo refcheck (limite conhecido),
+# então um squash que o clone não tem passa e o comentário sai. É por isso que os casos acima fixam as datas.
+CASE=soDigitos; gclone "$CASE" "$T_DIG"; : > "$FAKE/gh.view-fail"
+check "só dígitos: o prefixo do squash é só de dígitos (pré-condição)" bash -c '[[ "${1:0:9}" =~ ^[0-9]{9}$ ]]' _ "$SQUASH"
+swc "$CASE"
+check "só dígitos: o refcheck não confere o SHA e o comentário sai (código 0)" bash -c '[ "$1" -eq 0 ] && [ -e "$2/comentado-12.md" ]' _ "$RC" "$FAKE"
 
 check_end
