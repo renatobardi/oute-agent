@@ -20,7 +20,7 @@ CYCLE=renatobardi/oute-agent#509
 CID=ciclo-renatobardi_oute-agent-509
 # swa <args>: a sessão avulsa: sem OUTE_SWARM_ID, fora de worktree de dispatcher e sem herdr; stdout em $OUT, stderr em $ERR
 swa() {
-  OUT="$(cd "$TMP" && env -u OUTE_SWARM_ID PATH="$RBIN:$BIN:$PATH" HOME="$H" FAKE="$FAKE" OUTE_LIB="$ROOT/docker" \
+  OUT="$(cd "$TMP" && env -u OUTE_SWARM_ID ${SWA_ID:+OUTE_SWARM_ID="$SWA_ID"} PATH="$RBIN:$BIN:$PATH" HOME="$H" FAKE="$FAKE" OUTE_LIB="$ROOT/docker" \
          "$SWARM" "$@" 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
   return 0
 }
@@ -69,7 +69,7 @@ check "publish de novo da mesma revisão: recusa"            bash -c '[ "$1" -eq
 swa step publish ciclo --cycle "renatobardi/outro#7" --rev 1
 check "outro ciclo é outra pasta: sem arquivo, recusa"      bash -c '[ "$1" -eq 1 ] && grep -qF "arquivo da etapa não existe" <<<"$2"' _ "$RC" "$ERR"
 mkdir -p "$STATE/etapas"; printf '%s' "$TXT" > "$STATE/etapas/fechamento.r1.md"
-swa step review fechamento --cycle "$CYCLE" --writer $WR
+SWA_ID=swarm-test swa step review fechamento --cycle "$CYCLE" --writer $WR
 check "--cycle no review de outro tipo: recusa"             bash -c '[ "$1" -eq 1 ] && grep -qF -- "--cycle no step review só vale na etapa ciclo" <<<"$2"' _ "$RC" "$ERR"
 # o oute-emit não emite etapa ciclo sem o ciclo, nem ciclo fora do formato
 n0="$(n "$STEPEV")"
@@ -86,9 +86,11 @@ mkdir -p "$STATE/etapas"; printf '%s' "$TXT" > "$STATE/etapas/fechamento.r1.md"
 swa step dir ciclo --cycle "$CYCLE"
 touch -d '+1 hour' "$H/.oute/swarm/$CID"
 swa step review fechamento --writer $WR
-check "a pasta do ciclo é mais nova, mas a rodada mais recente segue sendo a rodada (review sem OUTE_SWARM_ID)" bash -c '[ "$1" -eq 0 ] && [ -f "$2/etapas/fechamento.r1.review.json" ] && [ ! -e "$3/etapas/fechamento.r1.review.json" ]' _ "$RC" "$STATE" "$H/.oute/swarm/$CID"
+check "sem OUTE_SWARM_ID e fora do dispatcher: review recusa (10), nem na pasta do ciclo nem na rodada (#897)" bash -c '[ "$1" -eq 10 ] && [ ! -e "$2/etapas/fechamento.r1.review.json" ] && [ ! -e "$3/etapas/fechamento.r1.review.json" ]' _ "$RC" "$STATE" "$H/.oute/swarm/$CID"
 swa ask "o ciclo fechou?"
-check "ask sem OUTE_SWARM_ID cai na rodada, não na pasta do ciclo" bash -c '[ "$1" -eq 0 ] && grep -q " pergunta " "$2/log" && [ ! -e "$3/log" ]' _ "$RC" "$STATE" "$H/.oute/swarm/$CID"
+check "ask sem OUTE_SWARM_ID: recusa (10), a pasta do ciclo não vira a rodada (#897)" bash -c '[ "$1" -eq 10 ] && [ ! -e "$2/log" ] && [ ! -e "$3/log" ]' _ "$RC" "$STATE" "$H/.oute/swarm/$CID"
+SWA_ID=swarm-test swa ask "o ciclo fechou?"
+check "ask com OUTE_SWARM_ID: grava na rodada, não na pasta do ciclo mais nova" bash -c '[ "$1" -eq 0 ] && grep -q " pergunta " "$2/log" && [ ! -e "$3/log" ]' _ "$RC" "$STATE" "$H/.oute/swarm/$CID"
 swa list
 check "list: a pasta do ciclo não aparece como rodada"      bash -c '[ "$1" -eq 0 ] && ! grep -qF "ciclo-" <<<"$2"' _ "$RC" "$OUT"
 guarda_check

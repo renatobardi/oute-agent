@@ -252,7 +252,7 @@ check "mesma: watch sai com 0"                           [ "$RC" -eq 0 ]
 check "mesma: watch na rodada da worktree"               grep -q 'oute-swarm watch: rodada swarm-test ' <<<"$ERR"
 check "mesma: a rodada mais recente fica intacta"        [ ! -e "$NEW/log" -a ! -e "$NEW/closed" -a ! -e "$NEW/fechada" ]
 swc "$REPO" close 7-foo
-check "fora da worktree: close segue na mais recente"    [ "$RC" -eq 0 -a "$(head -1 <<<"$OUT")" == "rodada swarm-nova" -a -z "$ERR" ]
+check "fora da worktree: close recusa (10), não segue na mais recente (#897)" [ "$RC" -eq 10 -a -z "$OUT" -a ! -e "$NEW/closed" ]
 STATE="$NEW" WATCHING=1 swc "$WT" watch --round swarm-nova
 check "watch --round: sai com 0"                         [ "$RC" -eq 0 ]
 check "watch --round: ganha da worktree"                 grep -q 'oute-swarm watch: rodada swarm-nova ' <<<"$ERR"

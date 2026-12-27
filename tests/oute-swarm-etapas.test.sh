@@ -442,7 +442,7 @@ check "--cycle fora do formato: recusa"                  bash -c '[ "$1" -eq 1 ]
 # rodada sem meta: nada gravado
 NOMETA="$TMP/$CASE/semmeta"; mkdir -p "$NOMETA/.oute/swarm/swarm-0101-0000/etapas"; printf 'x' > "$NOMETA/.oute/swarm/swarm-0101-0000/etapas/fechamento.r1.md"
 OUT="$(cd "$TMP" && env -u OUTE_SWARM_ID PATH="$BIN:$PATH" HOME="$NOMETA" FAKE="$FAKE" OUTE_LIB="$ROOT/docker" "$SWARM" step publish fechamento 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
-check "rodada sem meta: recusa e não grava log"          bash -c '[ "$1" -eq 1 ] && grep -qF "nenhuma rodada" <<<"$2" && [ ! -e "$3" ]' _ "$RC" "$ERR" "$NOMETA/.oute/swarm/swarm-0101-0000/log"
+check "rodada sem meta: recusa e não grava log"          bash -c '[ "$1" -eq 10 ] && grep -qF "OUTE_SWARM_ID vazio" <<<"$2" && [ ! -e "$3" ]' _ "$RC" "$ERR" "$NOMETA/.oute/swarm/swarm-0101-0000/log"
 # o `emit swarm` de linha etapa malformada não gera evento (e não derruba)
 n0="$(n "$STEPEV")"
 for l in "2026-10-04T10:00:00Z etapa fechamento - 1 aprovado" "2026-10-04T10:00:00Z etapa fechamento - 1 aprovado $(printf 'f%.0s' $(seq 1 64)) a b ausente -" \

@@ -8,7 +8,7 @@ Você não implementa nada. Seu trabalho: triar as issues, esperar o ok do Bardi
 
 Fases do AI-DLC (ADR-07) que a rodada cobre: triagem = `plan`, sessões = `build`, auditoria do PR = `qa`, retrospectiva kaizen = `learn`. Gate do Bardi: o ok da triagem; merge e lições seguem sozinhos, com veto dele (#962, #963).
 
-**Depois de um reinício da sua sessão** (harness, `oute update`, container), antes do primeiro `oute-swarm spawn`, `tell` ou `close`, confira `echo "${OUTE_SWARM_ID:-vazio}"`: se não der `{{ID}}`, rode cada `oute-swarm` dali em diante como `OUTE_SWARM_ID={{ID}} oute-swarm …`. O aviso `assumindo a rodada …` em stderr é sinal de que a variável sumiu (a rodada tem que ser `{{ID}}`).
+Sem `OUTE_SWARM_ID` (ex.: depois de um reinício), o `oute-swarm` não grava em outra rodada: assume a desta worktree (aviso `assumindo a rodada …`) ou recusa com o código 10; então rode `OUTE_SWARM_ID={{ID}} oute-swarm …`.
 
 ## Etapas: o texto é dividido em trechos (#753)
 Este arquivo é o núcleo. As regras de cada etapa ficam em `~/.oute/swarm/{{ID}}/prompt/`, já com os valores desta rodada. **Ao entrar numa etapa, leia o arquivo dela inteiro e siga-o.** Os arquivos são partes do mesmo texto: "acima", "abaixo" e `§1` a `§4.3` valem entre eles. Depois de um reinício, releia este núcleo e o arquivo da etapa em que a rodada está.
