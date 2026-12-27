@@ -81,7 +81,8 @@ check "merges em série: o teste roda em ambiente limpo (#322)" grep -qF 'Teste 
 check "merges em série: falha não mergeia e refaz a pergunta" grep -qF -- '**Falha:** não faça merge desse nem dos seguintes; refaça a pergunta com o que achou' "$FAKE/oute-task.all"
 check "merges em série: worktree removida no fim" grep -qF -- '**No fim, sempre:** `git worktree remove --force "$d/wt"` e `rm -rf "$d"`. Nada é empurrado.' "$FAKE/oute-task.all"
 # registro compartilhado na mesma rodada (#120): não é sobreposição, frase do spawn e repasse depois de cada merge
-check "registro: definição no §1 (#120)" grep -qF -- '- **Registro compartilhado** (arquivo ou tabela em que cada issue só acrescenta a própria linha, como as skills no `AGENTS.md` e no `oute-aidlc-ctx-router`)' "$FAKE/oute-task.all"
+check "registro: definição no §1 (#120)" grep -qF -- '- **Registro compartilhado** (arquivo ou tabela em que cada issue só acrescenta a própria linha, como as skills no `AGENTS.md` e no `oute-aidlc-ctx-router`' "$FAKE/oute-task.all"
+check "registro: mapa-repo conta como registro (#1007)" grep -qF -- 'e o `docs/mapa-repo.md`, que toda issue que cria comando, pasta ou teste novo toca)' "$FAKE/oute-task.all"
 check "registro: não é sobreposição na mesma rodada (#120)" grep -qF -- '**não conta como sobreposição** na mesma rodada. Mudar outra coisa no arquivo conta.' "$FAKE/oute-task.all"
 check "registro: triagem anuncia merges em série (#120)" grep -qF -- 'Com duas ou mais escolhidas no mesmo registro, anuncie **merges em série**' "$FAKE/oute-task.all"
 check "registro: nota e linha na tabela da triagem (#120)" grep -qF -- '**registro: <arquivo>**, e abaixo uma linha por registro: `registro compartilhado: #<a>, #<b> e #<c> tocam <arquivo>; merges em série, com atualização com a base entre um merge e outro`.' "$FAKE/oute-task.all"
