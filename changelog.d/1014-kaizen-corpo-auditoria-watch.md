@@ -1,0 +1,2 @@
+### Changed
+- **Corpo do PR conferido, auditoria alinhada ao `premerge` e `watch` sem aviso de head substituído** (#1014). O `docker/swarm-worker.md` manda conferir com `gh pr view` a 1ª linha do corpo (`Closes`/`Refs`) depois de cada `gh pr edit`. A skill `oute-aidlc-qa-pr-audit` trata a falta de capturas em PR que muda `web/` como BLOCKING. No `oute-swarm watch`, o evento `[ci] … fail` de head já substituído vai só ao log e não entra na fila do dispatcher. **Precisa de release** (`docker/oute-swarm` e `docker/swarm-worker.md` vão na imagem).

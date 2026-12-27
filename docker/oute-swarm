@@ -1604,7 +1604,7 @@ w_diff() {
         elif [[ "$new" == pass ]]; then okpr[$a]=1; fi ;;
       oldci)
         [[ -z "$old" && "$new" == "fail "* ]] || continue
-        w_ev ci "PR $(w_ref "$a") · ${b#*|}: fail (head ${b%%|*}, já substituído por ${new#fail })" ;;
+        w_ev ci "PR $(w_ref "$a") · ${b#*|}: fail (head ${b%%|*}, já substituído por ${new#fail })" log ;;   # #1014: só log; o dispatcher não age em head antigo
       merge)
         case "$old>$new" in
           *">conflict") w_ev conflito "PR $(w_ref "$a") em conflito com a base (mergeable=CONFLICTING)" ;;
