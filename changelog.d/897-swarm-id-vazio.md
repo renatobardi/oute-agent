@@ -1,0 +1,2 @@
+### Fixed
+- **`oute-swarm` com `OUTE_SWARM_ID` vazio não grava mais em outra rodada** (#897). Sem a variável e fora da worktree do dispatcher, `tell`, `close`, `ask`, `answered`, `subagente`, `estado`, `step` e `watch` usavam a "rodada mais recente" (a `subagente` da swarm-1213-1652 foi ao log da swarm-1012-2122). Agora descobrem a rodada pelo `OUTE_SWARM_ROUND` da sessão ou recusam com o código 10, sem gravar nada; a regra de `docker/swarm.md` encolheu para uma linha. **Precisa de release** (`docker/oute-swarm` e `docker/swarm.md` vão na imagem).

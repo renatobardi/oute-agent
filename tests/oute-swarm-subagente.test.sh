@@ -44,7 +44,7 @@ check "subagente com argumento a mais: erro de uso"      bash -c '[ "$1" -eq 1 ]
 # 4. sem rodada (nenhuma pasta de rodada no HOME, sem OUTE_SWARM_ID): erro, nada gravado
 EMPTYH="$TMP/$CASE/vazio"; mkdir -p "$EMPTYH"
 OUT="$(cd "$TMP" && env -u OUTE_SWARM_ID PATH="$BIN:$PATH" HOME="$EMPTYH" FAKE="$FAKE" OUTE_LIB="$ROOT/docker" "$SWARM" subagente "x" 2>"$FAKE/err")"; RC=$?; ERR="$(cat "$FAKE/err")"
-check "subagente sem rodada: erro, nada gravado"         bash -c '[ "$1" -eq 1 ] && grep -qF "nenhuma rodada" <<<"$2"' _ "$RC" "$ERR"
+check "subagente sem rodada: erro 10, nada gravado"      bash -c '[ "$1" -eq 10 ] && grep -qF "OUTE_SWARM_ID vazio" <<<"$2"' _ "$RC" "$ERR"
 rcv_stop
 
 # 5. watch: a linha que já estava no log quando o watch começou não avisa; a que chega depois da primeira passada avisa,

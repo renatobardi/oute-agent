@@ -86,8 +86,8 @@
 #
 # Repo: nome em /workspace (ex.: lab) ou caminho. Default --max 3; --label filtra issues por label.
 # --max = abas abertas ao mesmo tempo na rodada (kaizen fora): aba fechada com `oute-swarm close` libera a vaga.
-# Rodada de spawn/tell/close/watch: OUTE_SWARM_ID; sem ele, na worktree do dispatcher (sessao/swarm-<id>), a dele (com
-# aviso); fora dela, spawn grava em "avulso" e tell/close/watch usam a rodada mais recente.
+# Rodada de spawn/tell/close/watch/ask/subagente/step/estado: OUTE_SWARM_ID; sem ele, na worktree do dispatcher (sessao/swarm-<id>),
+# a dele (com aviso); fora dela, spawn grava em "avulso" e os demais usam o OUTE_SWARM_ROUND da sessão ou recusam com o código 10 (#897).
 # Triagem, espera do ok do Bardi, acompanhamento e limpeza estão no prompt (/usr/local/lib/oute/swarm.md).
 # O dispatcher nunca faz merge sem pedido explícito; ações no host só pelo canal de aprovação.
 set -euo pipefail
@@ -140,14 +140,6 @@ quota_snapshot() {
   command -v oute-quota >/dev/null 2>&1 && command -v oute-emit >/dev/null 2>&1 || return 0
   ( oute-emit quota "$1" </dev/null >/dev/null 2>&1 & ) >/dev/null 2>&1 || true
 }
-# pasta da rodada mais recente: as pastas `ciclo-*` (etapa do resumo do ciclo, #509; não são rodada) ficam de fora
-latest_round_dir() {
-  local d
-  ls -dt "$STATE_ROOT"/*/ 2>/dev/null | while IFS= read -r d; do
-    [[ "$(basename "$d")" == ciclo-* ]] || { printf '%s' "${d%/}"; break; }
-  done
-  return 0
-}
 main_root() { local c; c="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1; dirname "$c"; }
 
 # rodada da worktree de dispatcher em que o comando roda (#239): branch sessao/swarm-<id> ou pasta <repo>-swarm-<id>,
@@ -166,13 +158,23 @@ coord_round() {
 
 # rodada do comando, a mesma para spawn, tell, close e watch: a do OUTE_SWARM_ID; sem a variável (ex.: a sessão da
 # dispatcher reiniciou), a da worktree de dispatcher, com aviso em stderr. Fora das duas, exit 1 e cada comando
-# decide (spawn: avulso; tell, close e watch: a mais recente).
+# decide (spawn: avulso; os demais: OUTE_SWARM_ROUND ou recusa com o código 10, #897).
 round_id() {
   local r
   if [[ -n "${OUTE_SWARM_ID:-}" ]]; then printf '%s' "$OUTE_SWARM_ID"; return 0; fi
   r="$(coord_round)" || return 1
   echo "oute-swarm: OUTE_SWARM_ID ausente; assumindo a rodada $r (worktree do dispatcher)" >&2
   printf '%s' "$r"
+}
+
+# sem OUTE_SWARM_ID e fora da worktree do dispatcher (#897): nunca a "rodada mais recente", que pode ser de outro dispatcher
+# (swarm-1213-1652: o `subagente` foi ao log da swarm-1012-2122). Descobre pela sessão (OUTE_SWARM_ROUND, que o spawn põe) ou
+# recusa com o código 10, sem gravar nada. Quem chama já tentou round_id.
+round_fallback() {
+  local r="${OUTE_SWARM_ROUND:-}"
+  if [[ -n "$r" && -f "$STATE_ROOT/$r/meta" ]]; then printf '%s' "$STATE_ROOT/$r"; return 0; fi
+  printf 'oute-swarm: OUTE_SWARM_ID vazio e este diretório não é a worktree de um dispatcher: não sei a rodada, e não gravo em outra (código 10); rode com OUTE_SWARM_ID=<rodada> oute-swarm …\n' >&2
+  exit 10
 }
 
 # agente de sessão aceito pelo spawn e pela abertura (--agent); $2 = de onde veio, para a mensagem
@@ -854,11 +856,11 @@ tab_exists() {
 is_closed() { grep -qsxF -- "$2" "$1/closed"; }
 mark_closed() { is_closed "$1" "$2" || { printf '%s\n' "$2" >> "$1/closed"; slog "$1" "$(date -u +%FT%TZ) close $2"; }; }
 
-# rodada: a do dispatcher (round_id) ou, fora dela, a mais recente
+# rodada: a do dispatcher (round_id) ou a da sessão (OUTE_SWARM_ROUND); senão recusa com 10 (#897)
 round_dir() {
   local d
   if d="$(round_id)"; then d="$STATE_ROOT/$d"
-  else d="$(latest_round_dir)"; fi
+  else d="$(round_fallback)" || exit $?; fi
   [[ -n "$d" && -f "$d/spawned" ]] || die "nenhuma aba registrada (${d:-$STATE_ROOT})"
   printf '%s' "$d"
 }
@@ -1052,12 +1054,12 @@ cmd_tell() {
   refuse "o campo de entrada não contém exatamente a mensagem" "sem Enter; confira o pane $pane"
 }
 
-# rodada de ask/answered: a do round_id; sem ela, a mais recente. Vale a rodada sem aba aberta (a triagem ainda não tem
+# rodada de ask/answered: a do round_id; sem ela, a da sessão ou recusa (#897). Vale a rodada sem aba aberta (a triagem ainda não tem
 # `spawned`), mas tem que existir o `meta`
 ask_dir() {
   local d
   if d="$(round_id)"; then d="$STATE_ROOT/$d"
-  else d="$(latest_round_dir)"; fi
+  else d="$(round_fallback)" || exit $?; fi
   [[ -n "$d" && -f "$d/meta" ]] || die "nenhuma rodada (${d:-$STATE_ROOT})"
   printf '%s' "$d"
 }
@@ -2079,7 +2081,7 @@ cmd_watch() {
   [[ "$interval" =~ ^[0-9]+$ ]] && (( interval >= 10 )) || die "--interval inválido: $interval (mínimo 10 s)"
   [[ -n "$round" ]] || round="$(round_id || true)"
   if [[ -n "$round" ]]; then W_STATE="$STATE_ROOT/$round"
-  else W_STATE="$(latest_round_dir)"; fi
+  else W_STATE="$(round_fallback)" || exit $?; fi
   [[ -n "$W_STATE" && -f "$W_STATE/meta" ]] || die "rodada não encontrada: ${W_STATE:-$STATE_ROOT}"
   main="$(sed -n 's/^repo=//p' "$W_STATE/meta")"; since="$(sed -n 's/^started=//p' "$W_STATE/meta")"
   [[ -d "$main" ]] || die "repo da rodada não encontrado: $main"
