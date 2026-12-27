@@ -98,6 +98,12 @@ check "adiado não esconde outro atrasado: saída 1" [ "$RC" -eq 1 ]
 check "fastapi segue ATRASADO" linha fastapi ATRASADO
 pypi fastapi 0.168.0; pypi duckdb 1.5.6; gh_rel surrealdb/surrealdb v3.3.0; run
 check "adiado já na estável sai ok" linha duckdb ok
+# produto com espaços na linha (ai-memory (servidor)): adia só ele, não o ai-memory (imagem)
+printf '%s\n' 'ai-memory (servidor) #1009 decisão do Bardi' > "$TMP/repo/config/pins-adiados"
+gh_rel akitaonrails/ai-memory v2.6.0; run
+check "produto com espaços: servidor ADIADO com o motivo" has_line "$(printf '%-10s %-28s %-14s %s' ADIADO 'ai-memory (servidor)' 2.5.2 '2.6.0 (#1009 decisão do Bardi)')"
+check "produto com espaços: imagem segue ATRASADO" linha 'ai-memory \(imagem\)' ATRASADO
+gh_rel akitaonrails/ai-memory v2.5.2
 OUT="$(PINS_ROOT="$TMP/repo" PINS_ADIADOS="$TMP/nao-existe" PINS_NPM="file://$TMP/npm" PINS_PYPI="file://$TMP/pypi" \
   PINS_GH="file://$TMP/gh" "$ROOT/scripts/pins-check" 2>&1)"; RC=$?
 check "PINS_ADIADOS sem arquivo: nada adiado, saída 0" [ "$RC" -eq 0 ]
