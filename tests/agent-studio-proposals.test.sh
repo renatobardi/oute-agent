@@ -76,7 +76,8 @@ json.dump(queue_metrics("oute-server", NOW - 20, 100), open(f"{tmp}/metrics-low.
 PY
 
 # a config do repo (limites e hosts sempre ligados de verdade), nunca a do ambiente
-SENV=(AGENT_STUDIO_SURREAL_URL="$SURREAL_URL" AGENT_STUDIO_SURREAL_PASS="$SURREAL_TEST_PASS" AGENT_STUDIO_CONFIG="$ROOT/config/agent-studio/config.toml")
+studio_config_um_host "$TMP/config-um-host.toml" || die "config de teste"
+SENV=(AGENT_STUDIO_SURREAL_URL="$SURREAL_URL" AGENT_STUDIO_SURREAL_PASS="$SURREAL_TEST_PASS" AGENT_STUDIO_CONFIG="$TMP/config-um-host.toml")
 studio_start "$TMP/s" "${SENV[@]}" || { cat "$TMP/s/stderr"; die "agent-studio não subiu"; }
 C=(-H "Authorization: Bearer $STUDIO_TOKEN")
 HX=(-H "HX-Request: true")

@@ -279,10 +279,10 @@ from pycheck import check as out
 db, repo_cfg, AT = sys.argv[1], sys.argv[2], int(sys.argv[3])
 C = alerts.AlertConfig
 c = config.load(repo_cfg)
-out("config do repo: [alerts] sem erro, oute-server sempre ligado", not c.errors and c.alerts.always_on_hosts == ("oute-server",))
+out("config do repo: [alerts] sem erro, oute-server e oute-mini sempre ligados", not c.errors and c.alerts.always_on_hosts == ("oute-server", "oute-mini"))
 out("config do repo: limites da issue (50%, 15 min, 30 min, 40 MiB)", (c.alerts.queue_max_ratio, c.alerts.refused_window_minutes, c.alerts.no_data_minutes, c.alerts.spool_max_bytes) == (0.5, 15, 30, 40 * 2**20))
 out("config do repo: cota ligada, corte 98% e exceção de 20 min", c.alerts.quota_enabled is True and c.alerts.quota_max_pct == 98 and c.alerts.quota_reset_grace_minutes == 20)
-out("config do repo = padrões do código", c.alerts == C())
+out("config do repo = padrões do código, fora os hosts sempre ligados", dataclasses.replace(c.alerts, always_on_hosts=C().always_on_hosts) == C())
 out("config ausente: alertas com os padrões", config.load("/nao/existe.toml").alerts == C())
 for raw, why in (({"always_on_hosts": "oute-server"}, "hosts não lista"), ({"no_data_minutes": 0}, "zero"),
                  ({"queue_max_ratio": 50}, "percentual em vez de fração"), ({"quota_enabled": 1}, "bool"),

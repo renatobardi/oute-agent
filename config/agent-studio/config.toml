@@ -150,13 +150,14 @@ input = 0.037
 output = 0.17
 
 # Alertas do pipeline (ADR-08 §8, #204), devolvidos pelo `GET /v1/alerts`. Chave ausente = o valor abaixo (que é
-# também o padrão do código); chave desconhecida ou valor inválido = o padrão, com o motivo em `config.errors`.
+# também o padrão do código, fora `always_on_hosts`); chave desconhecida ou valor inválido = o padrão, com o motivo em `config.errors`.
 [alerts]
 # Conferência do claude (#747): diferença (%) acima da qual o custo informado pelo Claude Code, somado por modelo nos últimos
 # 7 dias, e os mesmos tokens × a tabela de preços viram o alerta `cost_claude_diff`.
 claude_cost_diff_pct = 10
-# Hosts sempre ligados: só eles alertam "host sem dado". Os outros (Mac) só mostram o último dado em `hosts`.
-always_on_hosts = ["oute-server"]
+# Hosts sempre ligados: só eles alertam "host sem dado". Os outros (MacBook) só mostram o último dado em `hosts`.
+# O oute-mini (Mac mini 24x7, oute-kit) manda dado mesmo ocioso: as métricas do próprio collector, a cada 5 min.
+always_on_hosts = ["oute-server", "oute-mini"]
 # Host sem dado: minutos sem nenhum registro (log, span ou métrica, pela hora do fato). Host assim está parado e não
 # liga os outros alertas (valor velho): o Mac fechado não alerta; o sempre ligado alerta só "host sem dado".
 no_data_minutes = 30
