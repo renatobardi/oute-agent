@@ -129,6 +129,7 @@ PY
 studio_prices "$TMP/config.toml"
 printf '[alerts]\nalways_on_hosts = ["oute-server"]\nfoo = 1\n' >> "$TMP/config.toml"
 
+studio_config_um_host "$TMP/config-um-host.toml" || die "config de teste"
 SENV=(AGENT_STUDIO_SURREAL_URL="$SURREAL_URL" AGENT_STUDIO_SURREAL_PASS="$SURREAL_TEST_PASS" AGENT_STUDIO_CONFIG="$TMP/config.toml")
 studio_start "$TMP/s" "${SENV[@]}" || { cat "$TMP/s/stderr"; die "agent-studio não subiu"; }
 C=(-H "Authorization: Bearer $STUDIO_TOKEN")
@@ -497,7 +498,7 @@ print(" ".join(f"{t}={c.execute(f'SELECT count(*) FROM {t}').fetchone()[0]}" for
 st.close()
 PY
 check "volume de exemplo montado ($(tail -1 "$TMP/gen.out"))" grep -q '^metrics=561600 spans=43200 logs=64800$' "$TMP/gen.out"
-studio_start "$TMP/v" AGENT_STUDIO_CONFIG="$ROOT/config/agent-studio/config.toml" || { cat "$TMP/v/stderr"; die "agent-studio não subiu"; }
+studio_start "$TMP/v" AGENT_STUDIO_CONFIG="$TMP/config-um-host.toml" || { cat "$TMP/v/stderr"; die "agent-studio não subiu"; }
 check "volume: 200, com máquinas, custo e erros"       jqe '(.machines | length == 2) and .cost_today.usd > 0 and (.cost_today.agents | length == 3) and .errors_last_hour.total > 0' <<<"$(tray)"
 check "volume: Claude com custo real, todo pelo log api_request" jqe '.cost_today.agents[0] | .agent == "claude" and .real_usd > 0 and .estimated == false and .unpriced_calls == 0' <<<"$(tray)"
 for i in 1 2 3 4 5 6 7; do curl -s -o /dev/null -w '%{time_total}\n' "${C[@]}" "$STUDIO_URL/v1/tray"; done | sort -n > "$TMP/times"

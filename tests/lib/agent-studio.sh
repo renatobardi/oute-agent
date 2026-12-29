@@ -1,3 +1,11 @@
+# config do repo com só o oute-server como sempre ligado (oute-kit#32): os dados de teste não têm os outros hosts da
+# produção, e cada um deles viraria um alerta "host sem dado" a mais. Uso: studio_config_um_host <destino>
+studio_config_um_host() {
+  local dst="$1"
+  sed 's/^always_on_hosts = .*/always_on_hosts = ["oute-server"]/' "$ROOT/config/agent-studio/config.toml" > "$dst"
+  return $?
+}
+
 # Funções dos testes do agent-studio (ADR-08, #185), para `source` depois do tests/lib/check.sh (usa o die).
 # Precisa de python3; as dependências (duckdb, fastapi, uvicorn) vêm do docker/agent-studio/requirements.txt (hashes
 # fixados), num venv em cache. As credenciais do agent-studio do ambiente saem: vale o token do teste (STUDIO_TOKEN),
